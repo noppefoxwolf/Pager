@@ -91,8 +91,8 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
                 ]
                 let phrase = phrases.randomElement()!
                 let tab = Page(
-                    id: UUID().uuidString,
                     title: phrase,
+                    identifier: UUID().uuidString,
                     viewControllerProvider: { tab in
                         //ChildViewController(text: tab.title)
                         let vc = TableViewController(style: .plain)
@@ -171,8 +171,8 @@ extension PageTabBarViewController {
         }
 
         let updatedPage = Page(
-            id: page.id,
             title: title,
+            identifier: page.identifier,
             viewControllerProvider: { _ in
                 viewController
             }
@@ -185,22 +185,22 @@ extension PageTabBarViewController {
     static func seededPages() -> [Page] {
         [
             Page(
-                id: "home",
                 title: "Home",
+                identifier: "home",
                 viewControllerProvider: { page in
                     ChildViewController(text: page.title)
                 }
             ),
             Page(
-                id: "table",
                 title: "Table",
+                identifier: "table",
                 viewControllerProvider: { _ in
                     TableViewController(style: .plain)
                 }
             ),
             Page(
-                id: "collection",
                 title: "Collection",
+                identifier: "collection",
                 viewControllerProvider: { _ in
                     CollectionViewController(style: .insetGrouped)
                 }

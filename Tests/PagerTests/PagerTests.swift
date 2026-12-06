@@ -29,6 +29,24 @@ struct PagerTests {
         #expect(child.parent == nil)
     }
 
+    @Test
+    func viewControllerReferencesOwningPageWeakly() {
+        let vc = UIViewController()
+        #expect(vc.page == nil)
+
+        do {
+            let page = Page(
+                title: "Home",
+                identifier: "home",
+                viewControllerProvider: { _ in vc }
+            )
+            #expect(page.viewController === vc)
+            #expect(vc.page === page)
+        }
+
+        #expect(vc.page == nil)
+    }
+
     @Test(arguments: [
         UIEdgeInsets.zero,
         UIEdgeInsets(top: 12, left: 7, bottom: 9, right: 11),
@@ -39,8 +57,8 @@ struct PagerTests {
         let pages = children.enumerated()
             .map { index, child in
                 Page(
-                    id: "page-\(index)",
                     title: "Page \(index)",
+                    identifier: "page-\(index)",
                     viewControllerProvider: { _ in child }
                 )
             }

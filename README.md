@@ -39,10 +39,10 @@ final class PagesViewController: PageViewController {
         let pageTabBar = PageTabBar(state: state)
 
         pages = [
-            Page(id: "home", title: "Home") { page in
+            Page(title: "Home", identifier: "home") { page in
                 UIHostingController(rootView: Text(page.title))
             },
-            Page(id: "list", title: "List") { _ in
+            Page(title: "List", identifier: "list") { _ in
                 TableViewController(style: .plain)   // any UIViewController works
             }
         ]

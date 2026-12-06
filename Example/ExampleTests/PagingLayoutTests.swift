@@ -16,8 +16,8 @@ struct PagingLayoutTests {
             pages: children.enumerated()
                 .map { index, child in
                     Page(
-                        id: "page-\(index)",
                         title: "Page \(index)",
+                        identifier: "page-\(index)",
                         viewControllerProvider: { _ in child }
                     )
                 }
