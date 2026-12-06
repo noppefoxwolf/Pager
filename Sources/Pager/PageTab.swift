@@ -14,7 +14,6 @@ public final class PageTab: Identifiable {
             return _viewController
         }
         let newViewController = viewControllerProvider(self)
-        newViewController.associatedPageTab = self
         _viewController = newViewController
         return newViewController
     }

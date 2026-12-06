@@ -124,10 +124,9 @@ struct PagerTests {
             viewControllerProvider: { _ in nav }
         )
 
-        // Accessing viewController associates the PageTab even before attaching to PageTabBarController
         #expect(tab.viewController === nav)
-        #expect(nav.pageTab === tab)
-        #expect(leaf.pageTab === tab)
+        #expect(nav.pageTab == nil)
+        #expect(leaf.pageTab == nil)
         #expect(nav.pageTabBarController == nil)
         #expect(leaf.pageTabBarController == nil)
 

@@ -2,10 +2,12 @@ import UIKit
 
 // workaround: 直接additionalSafeAreaInsetsを触らないようにするために、PageItemViewControllerを噛ませる
 final class PageItemViewController: UIViewController {
+    let itemTab: PageTab
     let viewController: UIViewController
 
-    init(viewController: UIViewController) {
-        self.viewController = viewController
+    init(tab: PageTab) {
+        self.itemTab = tab
+        self.viewController = tab.viewController
         super.init(nibName: nil, bundle: nil)
     }
 
