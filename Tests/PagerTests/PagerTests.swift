@@ -36,17 +36,17 @@ struct PagerTests {
     ])
     func horizontalSafeAreaRemainsConstantWhilePaging(itemInsets: UIEdgeInsets) async throws {
         let children = (0..<3).map { _ in SafeAreaPageViewController() }
-        let pages = children.enumerated()
+        let tabs = children.enumerated()
             .map { index, child in
-                Page(
-                    id: "page-\(index)",
+                PageTab(
                     title: "Page \(index)",
+                    id: "page-\(index)",
                     viewControllerProvider: { _ in child }
                 )
             }
-        let pager = PageViewController(pages: pages)
+        let pager = PageTabBarController(tabs: tabs)
         pager.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 48, bottom: 0, right: 32)
-        pager.itemContentInsets = itemInsets
+        pager.tabContentInsets = itemInsets
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         window.frame = try #require(window.windowScene).coordinateSpace.bounds
         window.rootViewController = pager

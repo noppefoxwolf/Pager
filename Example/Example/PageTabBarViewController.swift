@@ -3,11 +3,11 @@ import SwiftUI
 import UIKit
 import os
 
-final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewControllerDelegate {
+final class PageTabBarViewController: Pager.PageTabBarController, Pager.PageTabBarControllerDelegate {
 
-    lazy var pageTabBar = PageTabBar(state: state) {
+    lazy var pageTabBar = PageTabBar(state: tabBarState) {
         Button("First Page", systemImage: "backward.end") { [weak self] in
-            self?.state.onSelect?(0)
+            self?.tabBarState.onSelect?(0)
         }
         .labelStyle(.iconOnly)
     } trailing: { [weak self] in
@@ -50,7 +50,7 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
                 containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 containerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             ])
-            itemContentInsets.top = containerView.intrinsicContentSize.height
+            tabContentInsets.top = containerView.intrinsicContentSize.height
 
             let interaction = UIScrollEdgeElementContainerInteraction()
             interaction.scrollView = collectionView
@@ -62,7 +62,7 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
             if let palette = NavigationBarPalette(contentView: pageTabBar) {
                 palette.setPreferredHeight(pageTabBar.intrinsicContentSize.height)
                 navigationItem.setBottomPalette(palette)
-                itemContentInsets.top = 0
+                tabContentInsets.top = 0
             } else {
                 fatalError("UINavigationBarPalette is unavailable")
             }
@@ -73,8 +73,8 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
         let decrementButton = UIBarButtonItem(
             image: UIImage(systemName: "minus"),
             primaryAction: UIAction { [unowned self] _ in
-                if !pages.isEmpty {
-                    pages.removeLast()
+                if !tabs.isEmpty {
+                    tabs.removeLast()
                     updateEditButtonState()
                 }
             }
@@ -90,9 +90,9 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
                     "Entertainment, Fun, Games & More",
                 ]
                 let phrase = phrases.randomElement()!
-                let tab = Page(
-                    id: UUID().uuidString,
+                let tab = PageTab(
                     title: phrase,
+                    id: UUID().uuidString,
                     viewControllerProvider: { tab in
                         //ChildViewController(text: tab.title)
                         let vc = TableViewController(style: .plain)
@@ -100,7 +100,7 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
                         return vc
                     }
                 )
-                pages.append(tab)
+                tabs.append(tab)
                 updateEditButtonState()
             }
         )
@@ -112,12 +112,18 @@ final class PageTabBarViewController: Pager.PageViewController, Pager.PageViewCo
         ]
     }
 
-    func willTransition(to pendingViewControllers: [UIViewController]) {
-        logger.debug("willTransition: \(pendingViewControllers.compactMap(\.title))")
+    func pageTabBarController(
+        _ pageTabBarController: Pager.PageTabBarController,
+        willTransitionTo pendingTabs: [PageTab]
+    ) {
+        logger.debug("willTransition: \(pendingTabs.map(\.title))")
     }
 
-    func didFinishTransition(_ pageViewController: Pager.PageViewController) {
-        logger.debug("didFinishTransition")
+    func pageTabBarController(
+        _ pageTabBarController: Pager.PageTabBarController,
+        didFinishTransitionTo selectedTab: PageTab?
+    ) {
+        logger.debug("didFinishTransition: \(selectedTab?.title ?? "nil")")
     }
 }
 
@@ -128,20 +134,20 @@ extension PageTabBarViewController {
         let value = collectionView.contentOffset.x / width
         guard value.isFinite else { return nil }
         let index = Int(value.rounded())
-        return pages.indices.contains(index) ? index : nil
+        return tabs.indices.contains(index) ? index : nil
     }
 
     fileprivate func updateEditButtonState() {
-        editButton.isEnabled = !pages.isEmpty
+        editButton.isEnabled = !tabs.isEmpty
     }
 
     fileprivate func presentTitleEditor() {
         guard let index = currentPageIndex else { return }
-        let page = pages[index]
+        let tab = tabs[index]
 
         let alert = UIAlertController(title: "Edit Title", message: nil, preferredStyle: .alert)
         alert.addTextField { textField in
-            textField.text = page.title
+            textField.text = tab.title
             textField.clearButtonMode = .whileEditing
         }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -162,45 +168,45 @@ extension PageTabBarViewController {
     }
 
     fileprivate func updatePageTitle(at index: Int, title: String) {
-        guard pages.indices.contains(index) else { return }
-        let page = pages[index]
-        let viewController = page.viewController
+        guard tabs.indices.contains(index) else { return }
+        let tab = tabs[index]
+        let viewController = tab.viewController
         viewController.title = title
         if let childViewController = viewController as? ChildViewController {
             childViewController.label.text = title
         }
 
-        let updatedPage = Page(
-            id: page.id,
+        let updatedTab = PageTab(
             title: title,
+            id: tab.id,
             viewControllerProvider: { _ in
                 viewController
             }
         )
-        pages[index] = updatedPage
+        tabs[index] = updatedTab
     }
 }
 
 extension PageTabBarViewController {
-    static func seededPages() -> [Page] {
+    static func seededTabs() -> [PageTab] {
         [
-            Page(
-                id: "home",
+            PageTab(
                 title: "Home",
-                viewControllerProvider: { page in
-                    ChildViewController(text: page.title)
+                id: "home",
+                viewControllerProvider: { tab in
+                    ChildViewController(text: tab.title)
                 }
             ),
-            Page(
-                id: "table",
+            PageTab(
                 title: "Table",
+                id: "table",
                 viewControllerProvider: { _ in
                     TableViewController(style: .plain)
                 }
             ),
-            Page(
-                id: "collection",
+            PageTab(
                 title: "Collection",
+                id: "collection",
                 viewControllerProvider: { _ in
                     CollectionViewController(style: .insetGrouped)
                 }

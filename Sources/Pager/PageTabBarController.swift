@@ -2,10 +2,10 @@ import UIKit
 import ViewControllerContentConfiguration
 import os
 
-open class PageViewController: WorkaroundCollectionViewController {
-    public let state: PageTabBarState
+open class PageTabBarController: WorkaroundCollectionViewController {
+    public let tabBarState: PageTabBarState
 
-    lazy var dataSource = UICollectionViewDiffableDataSource<Section, Page.ID>(
+    lazy var dataSource = UICollectionViewDiffableDataSource<Section, PageTab.ID>(
         collectionView: collectionView,
         cellProvider: { [unowned self] collectionView, indexPath, item in
             collectionView.dequeueConfiguredReusableCell(
@@ -15,9 +15,9 @@ open class PageViewController: WorkaroundCollectionViewController {
             )
         }
     )
-    public weak var delegate: (any PageViewControllerDelegate)? = nil
+    public weak var delegate: (any PageTabBarControllerDelegate)? = nil
 
-    public var itemContentInsets: UIEdgeInsets = .zero {
+    public var tabContentInsets: UIEdgeInsets = .zero {
         didSet {
             reconfigure()
         }
@@ -28,25 +28,25 @@ open class PageViewController: WorkaroundCollectionViewController {
         category: #file
     )
 
-    public var pages: [Page] = [] {
+    public var tabs: [PageTab] = [] {
         didSet {
-            pagesByID = Dictionary(uniqueKeysWithValues: pages.map { ($0.id, $0) })
-            state.pages = pages
-            state.position = min(
-                state.position,
-                Double(max(0, pages.count - 1))
+            tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+            tabBarState.tabs = tabs
+            tabBarState.position = min(
+                tabBarState.position,
+                Double(max(0, tabs.count - 1))
             )
             reloadData()
         }
     }
 
-    // TODO: setPages
+    // TODO: setTabs
 
-    public init(pages: [Page] = []) {
-        let state = PageTabBarState()
-        state.pages = pages
-        self.state = state
-        self.pages = pages
+    public init(tabs: [PageTab] = []) {
+        let tabBarState = PageTabBarState()
+        tabBarState.tabs = tabs
+        self.tabBarState = tabBarState
+        self.tabs = tabs
         super.init(collectionViewLayout: .paging())
     }
 
@@ -69,8 +69,8 @@ open class PageViewController: WorkaroundCollectionViewController {
     open override func viewDidLoad() {
         super.viewDidLoad()
 
-        state.onSelect = { [weak self] index in
-            self?.selectPage(at: index)
+        tabBarState.onSelect = { [weak self] index in
+            self?.selectTab(at: index)
         }
     }
 
@@ -83,17 +83,17 @@ open class PageViewController: WorkaroundCollectionViewController {
         update(percentComplete)
     }
 
-    private var pagesByID: [Page.ID: Page] = [:]
+    private var tabsByID: [PageTab.ID: PageTab] = [:]
 
-    lazy var cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, Page.ID>(
+    lazy var cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, PageTab.ID>(
         handler: { [unowned self] cell, indexPath, item in
-            guard let page = pagesByID[item] else {
+            guard let tab = tabsByID[item] else {
                 cell.contentConfiguration = nil
                 return
             }
-            let contentViewController = page.viewController
+            let contentViewController = tab.viewController
             let viewController = PageItemViewController(viewController: contentViewController)
-            viewController.additionalSafeAreaInsets = itemContentInsets
+            viewController.additionalSafeAreaInsets = tabContentInsets
             cell.contentConfiguration = cell.viewControllerConfiguration(
                 viewController: viewController,
                 parent: self
@@ -106,7 +106,7 @@ open class PageViewController: WorkaroundCollectionViewController {
         guard width > 0 else { return 0.0 }
         let value = collectionView.contentOffset.x / width
         guard !value.isNaN && value.isFinite else { return 0.0 }
-        let maxValue = CGFloat(pages.count - 1)
+        let maxValue = CGFloat(tabs.count - 1)
         let minValue = 0.0
         guard maxValue > 0 else { return 0.0 }
         let range = minValue...maxValue
@@ -120,9 +120,16 @@ open class PageViewController: WorkaroundCollectionViewController {
         return collectionView.indexPathForItem(at: CGPoint(x: x, y: y))
     }
 
+    private var currentTab: PageTab? {
+        guard let indexPath = indexPathForCenterItem, tabs.indices.contains(indexPath.row) else {
+            return nil
+        }
+        return tabs[indexPath.row]
+    }
+
     func update(_ percentComplete: Double) {
-        state.position = min(
-            Double(max(0, pages.count - 1)),
+        tabBarState.position = min(
+            Double(max(0, tabs.count - 1)),
             max(0, percentComplete)
         )
     }
@@ -131,11 +138,11 @@ open class PageViewController: WorkaroundCollectionViewController {
     public func reloadData() {
         guard isViewLoaded else { return }
 
-        pagesByID = Dictionary(uniqueKeysWithValues: pages.map { ($0.id, $0) })
+        tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
 
-        var snapshot = NSDiffableDataSourceSnapshot<Section, Page.ID>()
+        var snapshot = NSDiffableDataSourceSnapshot<Section, PageTab.ID>()
         snapshot.appendSections([.main])
-        snapshot.appendItems(pages.map(\.id), toSection: .main)
+        snapshot.appendItems(tabs.map(\.id), toSection: .main)
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
 
         let diff = dataSource.snapshot().itemIdentifiers.difference(from: snapshot.itemIdentifiers)
@@ -143,7 +150,7 @@ open class PageViewController: WorkaroundCollectionViewController {
         dataSource.apply(snapshot, animatingDifferences: false) { [weak self] in
             guard let self else { return }
             if !diff.isEmpty {
-                delegate?.didFinishTransition(self)
+                delegate?.pageTabBarController(self, didFinishTransitionTo: currentTab)
             }
         }
         view.setNeedsLayout()
@@ -158,7 +165,7 @@ open class PageViewController: WorkaroundCollectionViewController {
     func setCurrentContentScrollView() {
         guard isViewLoaded else { return }
         guard let indexPath = indexPathForCenterItem else { return }
-        let contentViewController = pages[indexPath.row].viewController
+        let contentViewController = tabs[indexPath.row].viewController
         let contentScrollView = contentViewController.contentScrollView(for: .top) ?? contentViewController.rootScrollView
         setContentScrollView(contentScrollView, for: .top)
     }
@@ -171,12 +178,12 @@ open class PageViewController: WorkaroundCollectionViewController {
     
     open override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         setCurrentContentScrollView()
-        delegate?.didFinishTransition(self)
+        delegate?.pageTabBarController(self, didFinishTransitionTo: currentTab)
     }
 
     open override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         setCurrentContentScrollView()
-        delegate?.didFinishTransition(self)
+        delegate?.pageTabBarController(self, didFinishTransitionTo: currentTab)
     }
 
     open override func collectionView(
@@ -184,13 +191,13 @@ open class PageViewController: WorkaroundCollectionViewController {
         willDisplay cell: UICollectionViewCell,
         forItemAt indexPath: IndexPath
     ) {
-        delegate?.willTransition(to: [pages[indexPath.row].viewController])
+        delegate?.pageTabBarController(self, willTransitionTo: [tabs[indexPath.row]])
     }
 }
 
-private extension PageViewController {
-    func selectPage(at index: Int) {
-        guard pages.indices.contains(index) else { return }
+private extension PageTabBarController {
+    func selectTab(at index: Int) {
+        guard tabs.indices.contains(index) else { return }
         collectionView.scrollToItem(
             at: IndexPath(row: index, section: 0),
             at: .centeredHorizontally,

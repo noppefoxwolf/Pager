@@ -12,17 +12,17 @@ struct PagingLayoutTests {
     func animatedPagingUpdatesSafeAreasWithoutForcedLayout(contentInsets: UIEdgeInsets) async throws
     {
         let children = (0..<3).map { _ in ObservedPageViewController() }
-        let pager = PageViewController(
-            pages: children.enumerated()
+        let pager = PageTabBarController(
+            tabs: children.enumerated()
                 .map { index, child in
-                    Page(
-                        id: "page-\(index)",
+                    PageTab(
                         title: "Page \(index)",
+                        id: "page-\(index)",
                         viewControllerProvider: { _ in child }
                     )
                 }
         )
-        pager.itemContentInsets = contentInsets
+        pager.tabContentInsets = contentInsets
         pager.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 48, bottom: 0, right: 32)
         let scene = try #require(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -132,12 +132,12 @@ private final class ObservedPageViewController: UIViewController {
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        guard let pager = parent?.parent as? PageViewController,
+        guard let pager = parent?.parent as? PageTabBarController,
             view.window != nil, view.bounds.width > 0,
             view.convert(view.bounds, to: pager.view).intersects(pager.view.bounds)
         else { return }
         let expected = pager.view.safeAreaInsets
-        let insets = pager.itemContentInsets
+        let insets = pager.tabContentInsets
         if abs(view.safeAreaInsets.left - expected.left - max(0, insets.left)) > 0.01
             || abs(view.safeAreaInsets.right - expected.right - max(0, insets.right)) > 0.01
         {
@@ -149,14 +149,14 @@ private final class ObservedPageViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let pager = parent?.parent as? PageViewController,
+        guard let pager = parent?.parent as? PageTabBarController,
             view.window != nil, view.bounds.width > 0,
             view.convert(view.bounds, to: pager.view).intersects(pager.view.bounds)
         else { return }
         let expectedWidth =
             view.bounds.width - pager.view.safeAreaInsets.left
-            - pager.view.safeAreaInsets.right - max(0, pager.itemContentInsets.left)
-            - max(0, pager.itemContentInsets.right)
+            - pager.view.safeAreaInsets.right - max(0, pager.tabContentInsets.left)
+            - max(0, pager.tabContentInsets.right)
         if abs(label.bounds.width - expectedWidth) > 0.01 {
             layoutMismatches.append("text width \(label.bounds.width), expected \(expectedWidth)")
         }

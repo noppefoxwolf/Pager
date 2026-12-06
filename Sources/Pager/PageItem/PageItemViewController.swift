@@ -34,9 +34,9 @@ final class PageItemViewController: UIViewController {
     // which can make hosted text reflow even when the final layout has the right width.
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        guard let pager = parent as? PageViewController else { return }
+        guard let pager = parent as? PageTabBarController else { return }
         let targetInsets = pager.view.safeAreaInsets
-        let contentInsets = pager.itemContentInsets
+        let contentInsets = pager.tabContentInsets
         let currentInsets = view.safeAreaInsets
         var insets = additionalSafeAreaInsets
         // Keep page content margins stable as the page moves through the viewport.
