@@ -1,9 +1,11 @@
+import Pager
 import UIKit
 
 final class ChildViewController: UIViewController {
     let label: UILabel = UILabel()
     let button: UIButton = UIButton(configuration: .filled())
     let text: String
+    private var tapCount = 0
 
     init(text: String) {
         self.text = text
@@ -20,7 +22,17 @@ final class ChildViewController: UIViewController {
         view.backgroundColor = .systemBackground
 
         label.text = text
-        button.configuration?.title = "Button"
+        button.configuration?.title = "Update Tab Title"
+        button.addAction(
+            UIAction { [weak self] _ in
+                guard let self else { return }
+                tapCount += 1
+                let newTitle = "\(text) \(tapCount)"
+                pageTab?.title = newTitle
+                label.text = newTitle
+            },
+            for: .touchUpInside
+        )
 
         let stackView = UIStackView(
             arrangedSubviews: [
