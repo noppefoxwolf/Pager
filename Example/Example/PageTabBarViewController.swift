@@ -170,20 +170,12 @@ extension PageTabBarViewController {
     fileprivate func updatePageTitle(at index: Int, title: String) {
         guard tabs.indices.contains(index) else { return }
         let tab = tabs[index]
+        tab.title = title
         let viewController = tab.viewController
         viewController.title = title
         if let childViewController = viewController as? ChildViewController {
             childViewController.label.text = title
         }
-
-        let updatedTab = PageTab(
-            title: title,
-            id: tab.id,
-            viewControllerProvider: { _ in
-                viewController
-            }
-        )
-        tabs[index] = updatedTab
     }
 }
 

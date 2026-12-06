@@ -91,8 +91,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
                 cell.contentConfiguration = nil
                 return
             }
-            let contentViewController = tab.viewController
-            let viewController = PageItemViewController(viewController: contentViewController)
+            let viewController = PageItemViewController(tab: tab)
             viewController.additionalSafeAreaInsets = tabContentInsets
             cell.contentConfiguration = cell.viewControllerConfiguration(
                 viewController: viewController,

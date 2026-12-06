@@ -1,11 +1,15 @@
+import Observation
 import UIKit
 
 @MainActor
+@Observable
 public final class PageTab: Identifiable {
     public let id: String
-    public let title: String
+    public var title: String
+    @ObservationIgnored
     public let viewControllerProvider: @MainActor @Sendable (PageTab) -> UIViewController
 
+    @ObservationIgnored
     private var _viewController: UIViewController? = nil
 
     @MainActor

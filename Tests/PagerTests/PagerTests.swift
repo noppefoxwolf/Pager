@@ -1,3 +1,4 @@
+import Observation
 import Testing
 import UIKit
 
@@ -108,6 +109,57 @@ struct PagerTests {
                 }
             }
         }
+    }
+
+    @Test
+    func pageTabAndPageTabBarControllerAccess() async throws {
+        let standalone = UIViewController()
+        #expect(standalone.pageTab == nil)
+        #expect(standalone.pageTabBarController == nil)
+
+        let leaf = UIViewController()
+        let nav = UINavigationController(rootViewController: leaf)
+        let tab = PageTab(
+            title: "First",
+            id: "first",
+            viewControllerProvider: { _ in nav }
+        )
+
+        #expect(tab.viewController === nav)
+        #expect(nav.pageTab == nil)
+        #expect(leaf.pageTab == nil)
+        #expect(nav.pageTabBarController == nil)
+        #expect(leaf.pageTabBarController == nil)
+
+        let pager = PageTabBarController(tabs: [tab])
+        #expect(pager.pageTab == nil)
+        #expect(pager.pageTabBarController == nil)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+
+        #expect(nav.pageTab === tab)
+        #expect(leaf.pageTab === tab)
+        #expect(nav.pageTabBarController === pager)
+        #expect(leaf.pageTabBarController === pager)
+        #expect(pager.pageTab == nil)
+        #expect(pager.pageTabBarController == nil)
+
+        await confirmation { titleChanged in
+            withObservationTracking {
+                _ = tab.title
+            } onChange: {
+                titleChanged()
+            }
+            leaf.pageTab?.title = "Updated"
+        }
+        #expect(tab.title == "Updated")
     }
 }
 
