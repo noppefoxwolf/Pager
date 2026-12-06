@@ -1,3 +1,4 @@
+import Observation
 import Testing
 import UIKit
 
@@ -149,6 +150,16 @@ struct PagerTests {
         #expect(leaf.pageTabBarController === pager)
         #expect(pager.pageTab == nil)
         #expect(pager.pageTabBarController == nil)
+
+        await confirmation { titleChanged in
+            withObservationTracking {
+                _ = tab.title
+            } onChange: {
+                titleChanged()
+            }
+            leaf.pageTab?.title = "Updated"
+        }
+        #expect(tab.title == "Updated")
     }
 }
 
