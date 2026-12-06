@@ -1,10 +1,10 @@
 import UIKit
 
 @MainActor
-public final class Page: Identifiable {
+public final class PageTab: Identifiable {
     public let id: String
     public let title: String
-    public let viewControllerProvider: @MainActor @Sendable (Page) -> UIViewController
+    public let viewControllerProvider: @MainActor @Sendable (PageTab) -> UIViewController
 
     private var _viewController: UIViewController? = nil
 
@@ -19,12 +19,12 @@ public final class Page: Identifiable {
     }
 
     public init(
-        id: String,
         title: String,
-        viewControllerProvider: @MainActor @Sendable @escaping (Page) -> UIViewController
+        id: String,
+        viewControllerProvider: @MainActor @Sendable @escaping (PageTab) -> UIViewController
     ) {
-        self.id = id
         self.title = title
+        self.id = id
         self.viewControllerProvider = viewControllerProvider
     }
 }

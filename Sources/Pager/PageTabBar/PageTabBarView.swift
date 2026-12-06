@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 @Observable
 public final class PageTabBarState {
-    public var pages: [Page] = []
+    public var tabs: [PageTab] = []
     public var position: Double = 0
     public var onSelect: ((Int) -> Void)?
 
@@ -33,14 +33,14 @@ struct PageTabBarView: View {
                     spacing: spacing,
                     horizontalInset: horizontalInset
                 ) {
-                    ForEach(Array(state.pages.enumerated()), id: \.element.id) { index, page in
+                    ForEach(Array(state.tabs.enumerated()), id: \.element.id) { index, tab in
                         PageTabBarItem(
-                            title: page.title,
-                            pageID: page.id,
+                            title: tab.title,
+                            tabID: tab.id,
                             selectionProgress: selectionProgress(for: index),
                             action: { state.onSelect?(index) }
                         )
-                        .id(page.id)
+                        .id(tab.id)
                     }
                 }
                 .frame(minHeight: Self.height)
@@ -60,14 +60,14 @@ struct PageTabBarView: View {
             .overlayPreferenceValue(PageTabBoundsPreferenceKey.self) { bounds in
                 PageTabBarIndicator(
                     bounds: bounds,
-                    pageIDs: state.pages.map(\.id),
+                    tabIDs: state.tabs.map(\.id),
                     position: state.position
                 )
             }
             .onChange(of: selectedIndex) { _, index in
-                guard let pageID = state.pages[safe: index]?.id else { return }
+                guard let tabID = state.tabs[safe: index]?.id else { return }
                 withAnimation(.snappy) {
-                    proxy.scrollTo(pageID, anchor: .center)
+                    proxy.scrollTo(tabID, anchor: .center)
                 }
             }
             .mask {
@@ -81,7 +81,7 @@ struct PageTabBarView: View {
         }
         .background {
             PageTabBarIntrinsicContent(
-                pages: state.pages,
+                tabs: state.tabs,
                 spacing: spacing,
                 horizontalInset: horizontalInset
             )
@@ -94,8 +94,8 @@ struct PageTabBarView: View {
     }
 
     private var selectedIndex: Int {
-        guard !state.pages.isEmpty else { return 0 }
-        return min(state.pages.count - 1, max(0, Int(state.position.rounded())))
+        guard !state.tabs.isEmpty else { return 0 }
+        return min(state.tabs.count - 1, max(0, Int(state.position.rounded())))
     }
 
     private func selectionProgress(for index: Int) -> Double {
@@ -115,14 +115,14 @@ private extension View {
 }
 
 private struct PageTabBarIntrinsicContent: View {
-    let pages: [Page]
+    let tabs: [PageTab]
     let spacing: CGFloat
     let horizontalInset: CGFloat
 
     var body: some View {
         HStack(spacing: spacing) {
-            ForEach(pages) { page in
-                Text(page.title)
+            ForEach(tabs) { tab in
+                Text(tab.title)
                     .font(.subheadline.weight(.bold))
                     .lineLimit(1)
                     .padding(.horizontal, 2)
@@ -183,7 +183,7 @@ private struct PageTabBarIntrinsicWidthPreferenceKey: PreferenceKey {
 
 private struct PageTabBarItem: View {
     let title: String
-    let pageID: Page.ID
+    let tabID: PageTab.ID
     let selectionProgress: Double
     let action: () -> Void
 
@@ -196,7 +196,7 @@ private struct PageTabBarItem: View {
                 .padding(.horizontal, 2)
                 .frame(maxHeight: .infinity)
                 .anchorPreference(key: PageTabBoundsPreferenceKey.self, value: .bounds) {
-                    [pageID: $0]
+                    [tabID: $0]
                 }
         }
         .buttonStyle(.plain)
@@ -205,8 +205,8 @@ private struct PageTabBarItem: View {
 }
 
 private struct PageTabBoundsPreferenceKey: PreferenceKey {
-    static let defaultValue: [Page.ID: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [Page.ID: Anchor<CGRect>], nextValue: () -> [Page.ID: Anchor<CGRect>]) {
+    static let defaultValue: [PageTab.ID: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [PageTab.ID: Anchor<CGRect>], nextValue: () -> [PageTab.ID: Anchor<CGRect>]) {
         value.merge(nextValue(), uniquingKeysWith: { old, _ in old })
     }
 }
@@ -216,13 +216,13 @@ private enum PageTabBarCoordinateSpace {
 }
 
 private struct PageTabBarIndicator: View {
-    let bounds: [Page.ID: Anchor<CGRect>]
-    let pageIDs: [Page.ID]
+    let bounds: [PageTab.ID: Anchor<CGRect>]
+    let tabIDs: [PageTab.ID]
     let position: Double
 
     var body: some View {
         GeometryReader { proxy in
-            let frames = pageIDs.compactMap { id in bounds[id].map { proxy[$0] } }
+            let frames = tabIDs.compactMap { id in bounds[id].map { proxy[$0] } }
             let lowerIndex = max(0, min(frames.count - 1, Int(floor(position))))
             let upperIndex = max(0, min(frames.count - 1, Int(ceil(position))))
             let progress = position - floor(position)

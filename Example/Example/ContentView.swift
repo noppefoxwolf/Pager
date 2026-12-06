@@ -2,10 +2,10 @@ import SwiftUI
 
 struct ContentView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> some UIViewController {
-        let emptyPager = PageTabBarViewController(pages: [])
+        let emptyPager = PageTabBarViewController(tabs: [])
         emptyPager.title = "Empty Pages"
 
-        let seededPager = PageTabBarViewController(pages: PageTabBarViewController.seededPages())
+        let seededPager = PageTabBarViewController(tabs: PageTabBarViewController.seededTabs())
         seededPager.title = "Seeded Pages"
 
         let emptyNav = UINavigationController(rootViewController: emptyPager)
