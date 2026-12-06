@@ -31,11 +31,17 @@ open class WorkaroundCollectionViewController: CollectionViewController {
 open class CollectionViewController: UIViewController, UICollectionViewDelegate {
     public let collectionView: UICollectionView
 
-    public init(collectionViewLayout: UICollectionViewLayout) {
-        self.collectionView = UICollectionView(
-            frame: .zero,
-            collectionViewLayout: collectionViewLayout
+    public convenience init(collectionViewLayout: UICollectionViewLayout) {
+        self.init(
+            collectionView: UICollectionView(
+                frame: .zero,
+                collectionViewLayout: collectionViewLayout
+            )
         )
+    }
+
+    init(collectionView: UICollectionView) {
+        self.collectionView = collectionView
         super.init(nibName: nil, bundle: nil)
         collectionView.delegate = self
     }

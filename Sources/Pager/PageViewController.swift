@@ -47,7 +47,12 @@ open class PageViewController: WorkaroundCollectionViewController {
         state.pages = pages
         self.state = state
         self.pages = pages
-        super.init(collectionViewLayout: .paging())
+        super.init(
+            collectionView: PagingCollectionView(
+                frame: .zero,
+                collectionViewLayout: .paging()
+            )
+        )
     }
 
     @MainActor required public init?(coder: NSCoder) {
@@ -196,6 +201,25 @@ private extension PageViewController {
             at: .centeredHorizontally,
             animated: true
         )
+    }
+}
+
+private final class PagingCollectionView: UICollectionView {
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer {
+            let velocity = panGestureRecognizer.velocity(in: self)
+            let isHorizontal = abs(velocity.x) > abs(velocity.y)
+            let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let isSwipingBack = isRTL ? velocity.x < 0 : velocity.x > 0
+            let isAtLeadingEdge = isRTL
+                ? contentOffset.x >= max(0, contentSize.width - bounds.width)
+                : contentOffset.x <= 0
+
+            if isHorizontal && isSwipingBack && isAtLeadingEdge {
+                return false
+            }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 }
 
