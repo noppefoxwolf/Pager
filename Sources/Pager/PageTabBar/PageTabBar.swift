@@ -42,7 +42,7 @@ public final class PageTabBar: ViewControllerContainerView {
     /// Creates a tab bar with a custom tab item view builder.
     public convenience init<TabItem: View>(
         state: PageTabBarState,
-        @ViewBuilder tabItem: @escaping (PageTab, PageTabBarProxy) -> TabItem
+        @ViewBuilder tabItem: @escaping @MainActor (PageTab, PageTabBarProxy) -> TabItem
     ) {
         self.init(
             state: state,
@@ -59,7 +59,7 @@ public final class PageTabBar: ViewControllerContainerView {
         trailingPadding: CGFloat = 10,
         @ViewBuilder leading: () -> Leading = { EmptyView() },
         @ViewBuilder trailing: () -> Trailing = { EmptyView() },
-        @ViewBuilder tabItem: @escaping (PageTab, PageTabBarProxy) -> TabItem
+        @ViewBuilder tabItem: @escaping @MainActor (PageTab, PageTabBarProxy) -> TabItem
     ) {
         let hostingController = SafeAreaPaddingHostingController(
             rootView: PageTabBarContent(
@@ -90,7 +90,7 @@ private struct PageTabBarContent<Leading: View, Trailing: View, TabItem: View>: 
     let trailing: Trailing
     let leadingPadding: CGFloat
     let trailingPadding: CGFloat
-    let tabItem: (PageTab, PageTabBarProxy) -> TabItem
+    let tabItem: @MainActor (PageTab, PageTabBarProxy) -> TabItem
 
     var body: some View {
         PageTabBarView(tabItem: tabItem)

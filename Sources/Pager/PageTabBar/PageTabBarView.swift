@@ -32,6 +32,7 @@ public struct PageTabBarProxy {
     }
 
     public func select(at index: Int) {
+        guard state.tabs.indices.contains(index) else { return }
         state.onSelect?(index)
     }
 
@@ -85,11 +86,11 @@ struct PageTabBarView<TabItem: View>: View {
     @Environment(PageTabBarState.self) private var state
     private let spacing: CGFloat = 10
     private let horizontalInset: CGFloat = 20
-    private let tabItem: (PageTab, PageTabBarProxy) -> TabItem
+    private let tabItem: @MainActor (PageTab, PageTabBarProxy) -> TabItem
     @State private var intrinsicWidth: CGFloat = 0
     @State private var scrollMetrics = PageTabBarScrollMetrics()
 
-    init(@ViewBuilder tabItem: @escaping (PageTab, PageTabBarProxy) -> TabItem) {
+    init(@ViewBuilder tabItem: @escaping @MainActor (PageTab, PageTabBarProxy) -> TabItem) {
         self.tabItem = tabItem
     }
 
@@ -181,12 +182,13 @@ private extension View {
     }
 }
 
+@MainActor
 private struct PageTabBarIntrinsicContent<TabItem: View>: View {
     let tabs: [PageTab]
     let spacing: CGFloat
     let horizontalInset: CGFloat
     let proxy: PageTabBarProxy
-    let tabItem: (PageTab, PageTabBarProxy) -> TabItem
+    let tabItem: @MainActor (PageTab, PageTabBarProxy) -> TabItem
 
     var body: some View {
         HStack(spacing: spacing) {
