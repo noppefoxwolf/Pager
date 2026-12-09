@@ -81,7 +81,7 @@ struct DefaultPageTabItem: View {
 /// SwiftUI implementation of the page selector.
 @MainActor
 struct PageTabBarView<TabItem: View>: View {
-    static let height: CGFloat = 34
+    static var height: CGFloat { 34 }
 
     @Environment(PageTabBarState.self) private var state
     private let spacing: CGFloat = 10
