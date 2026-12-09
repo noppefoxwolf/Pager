@@ -10,7 +10,7 @@ UIKit pager view controller with a scroll-synced tab bar and indicator, built on
 - Shared tab bar state through `PageTabBarController.tabBarState`, including tab titles and transition progress.
 - Safe rotation/resizing: keeps the current tab and indicator aligned on size changes.
 - Customizable content insets per tab (`tabContentInsets`) for floating headers / safe areas.
-- Targets iOS 18+ and visionOS 2+ (Swift tools 6.2).
+- Targets iOS 18+ and visionOS 2+ (Swift tools 6.4).
 
 ## Installation (Swift Package Manager)
 Add the package to Xcode or your `Package.swift`:
