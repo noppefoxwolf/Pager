@@ -1,4 +1,5 @@
 import Observation
+import SwiftUI
 import Testing
 import UIKit
 
@@ -160,6 +161,46 @@ struct PagerTests {
             leaf.pageTab?.title = "Updated"
         }
         #expect(tab.title == "Updated")
+    }
+
+    @Test
+    func pageTabBarProxySelectsAndComputesSelectionProgress() {
+        let state = PageTabBarState()
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        let third = PageTab(title: "Third", id: "third") { _ in UIViewController() }
+        let missing = PageTab(title: "Missing", id: "missing") { _ in UIViewController() }
+        state.tabs = [first, second, third]
+        state.position = 0.25
+
+        var selectedIndices: [Int] = []
+        state.onSelect = { selectedIndices.append($0) }
+
+        let proxy = PageTabBarProxy(state: state)
+        proxy.select(second)
+        proxy.select(id: "third")
+        proxy.select(at: 0)
+        proxy.select(missing)
+        proxy.select(id: "missing")
+
+        #expect(selectedIndices == [1, 2, 0])
+        #expect(abs(proxy.selectionProgress(for: first) - 0.75) < 0.0001)
+        #expect(abs(proxy.selectionProgress(for: second) - 0.25) < 0.0001)
+        #expect(proxy.selectionProgress(for: third) == 0)
+        #expect(proxy.selectionProgress(for: missing) == 0)
+
+        let customTabBar = PageTabBar(state: state) { tab, proxy in
+            Menu {
+                Button("Select") {
+                    proxy.select(tab)
+                }
+            } label: {
+                PageTabLabel(tab.title, selectionProgress: proxy.selectionProgress(for: tab))
+            } primaryAction: {
+                proxy.select(tab)
+            }
+        }
+        #expect(customTabBar.intrinsicContentSize.height == PageTabBarView<EmptyView>.height)
     }
 }
 

@@ -12,35 +12,104 @@ public final class PageTabBarState {
     public init() {}
 }
 
+/// Proxy passed to custom tab item builders for selecting tabs and reading selection progress.
+@MainActor
+public struct PageTabBarProxy {
+    private let state: PageTabBarState
+
+    init(state: PageTabBarState) {
+        self.state = state
+    }
+
+    public func select(_ tab: PageTab) {
+        guard let index = state.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        state.onSelect?(index)
+    }
+
+    public func select(id: PageTab.ID) {
+        guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }
+        state.onSelect?(index)
+    }
+
+    public func select(at index: Int) {
+        state.onSelect?(index)
+    }
+
+    public func selectionProgress(for tab: PageTab) -> Double {
+        guard let index = state.tabs.firstIndex(where: { $0.id == tab.id }) else { return 0 }
+        return max(0, min(1, 1 - abs(state.position - Double(index))))
+    }
+}
+
+/// Default text label used by `PageTabBar` items.
+@MainActor
+public struct PageTabLabel: View {
+    private let title: String
+    private let selectionProgress: Double
+
+    public init(_ title: String, selectionProgress: Double) {
+        self.title = title
+        self.selectionProgress = selectionProgress
+    }
+
+    public var body: some View {
+        Text(title)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Color.secondary.mix(with: .primary, by: selectionProgress))
+            .lineLimit(1)
+            .padding(.horizontal, 2)
+            .frame(maxHeight: .infinity)
+    }
+}
+
+@MainActor
+struct DefaultPageTabItem: View {
+    let tab: PageTab
+    let proxy: PageTabBarProxy
+
+    var body: some View {
+        Button {
+            proxy.select(tab)
+        } label: {
+            PageTabLabel(tab.title, selectionProgress: proxy.selectionProgress(for: tab))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// SwiftUI implementation of the page selector.
 @MainActor
-struct PageTabBarView: View {
+struct PageTabBarView<TabItem: View>: View {
     static let height: CGFloat = 34
 
     @Environment(PageTabBarState.self) private var state
     private let spacing: CGFloat = 10
     private let horizontalInset: CGFloat = 20
+    private let tabItem: (PageTab, PageTabBarProxy) -> TabItem
     @State private var intrinsicWidth: CGFloat = 0
     @State private var scrollMetrics = PageTabBarScrollMetrics()
 
-    init() {}
+    init(@ViewBuilder tabItem: @escaping (PageTab, PageTabBarProxy) -> TabItem) {
+        self.tabItem = tabItem
+    }
 
     public var body: some View {
-        ScrollViewReader { proxy in
+        let proxy = PageTabBarProxy(state: state)
+
+        ScrollViewReader { scrollProxy in
             ScrollView(.horizontal) {
                 DistributionalHStackLayout(
                     viewportWidth: scrollMetrics.viewportWidth,
                     spacing: spacing,
                     horizontalInset: horizontalInset
                 ) {
-                    ForEach(Array(state.tabs.enumerated()), id: \.element.id) { index, tab in
-                        PageTabBarItem(
-                            title: tab.title,
-                            tabID: tab.id,
-                            selectionProgress: selectionProgress(for: index),
-                            action: { state.onSelect?(index) }
-                        )
-                        .id(tab.id)
+                    ForEach(state.tabs) { tab in
+                        tabItem(tab, proxy)
+                            .anchorPreference(key: PageTabBoundsPreferenceKey.self, value: .bounds) {
+                                [tab.id: $0]
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .id(tab.id)
                     }
                 }
                 .frame(minHeight: Self.height)
@@ -67,7 +136,7 @@ struct PageTabBarView: View {
             .onChange(of: selectedIndex) { _, index in
                 guard let tabID = state.tabs[safe: index]?.id else { return }
                 withAnimation(.snappy) {
-                    proxy.scrollTo(tabID, anchor: .center)
+                    scrollProxy.scrollTo(tabID, anchor: .center)
                 }
             }
             .mask {
@@ -83,7 +152,9 @@ struct PageTabBarView: View {
             PageTabBarIntrinsicContent(
                 tabs: state.tabs,
                 spacing: spacing,
-                horizontalInset: horizontalInset
+                horizontalInset: horizontalInset,
+                proxy: proxy,
+                tabItem: tabItem
             )
         }
         .onPreferenceChange(PageTabBarIntrinsicWidthPreferenceKey.self) {
@@ -96,10 +167,6 @@ struct PageTabBarView: View {
     private var selectedIndex: Int {
         guard !state.tabs.isEmpty else { return 0 }
         return min(state.tabs.count - 1, max(0, Int(state.position.rounded())))
-    }
-
-    private func selectionProgress(for index: Int) -> Double {
-        max(0, min(1, 1 - abs(state.position - Double(index))))
     }
 }
 
@@ -114,18 +181,17 @@ private extension View {
     }
 }
 
-private struct PageTabBarIntrinsicContent: View {
+private struct PageTabBarIntrinsicContent<TabItem: View>: View {
     let tabs: [PageTab]
     let spacing: CGFloat
     let horizontalInset: CGFloat
+    let proxy: PageTabBarProxy
+    let tabItem: (PageTab, PageTabBarProxy) -> TabItem
 
     var body: some View {
         HStack(spacing: spacing) {
             ForEach(tabs) { tab in
-                Text(tab.title)
-                    .font(.subheadline.weight(.bold))
-                    .lineLimit(1)
-                    .padding(.horizontal, 2)
+                tabItem(tab, proxy)
             }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -178,29 +244,6 @@ private struct PageTabBarIntrinsicWidthPreferenceKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
-    }
-}
-
-private struct PageTabBarItem: View {
-    let title: String
-    let tabID: PageTab.ID
-    let selectionProgress: Double
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.secondary.mix(with: .primary, by: selectionProgress))
-                .lineLimit(1)
-                .padding(.horizontal, 2)
-                .frame(maxHeight: .infinity)
-                .anchorPreference(key: PageTabBoundsPreferenceKey.self, value: .bounds) {
-                    [tabID: $0]
-                }
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
