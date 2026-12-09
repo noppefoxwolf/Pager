@@ -21,19 +21,53 @@ public final class PageTabBar: ViewControllerContainerView {
 
     /// Creates a tab bar with fixed content at either edge.
     /// Omit `trailing` to provide only leading content.
-    public init<Leading: View, Trailing: View>(
+    public convenience init<Leading: View, Trailing: View>(
         state: PageTabBarState,
         leadingPadding: CGFloat = 10,
         trailingPadding: CGFloat = 10,
         @ViewBuilder leading: () -> Leading = { EmptyView() },
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
+        self.init(
+            state: state,
+            leadingPadding: leadingPadding,
+            trailingPadding: trailingPadding,
+            leading: leading,
+            trailing: trailing
+        ) { tab, proxy in
+            DefaultPageTabItem(tab: tab, proxy: proxy)
+        }
+    }
+
+    /// Creates a tab bar with a custom tab item view builder.
+    public convenience init<TabItem: View>(
+        state: PageTabBarState,
+        @ViewBuilder tabItem: @escaping @MainActor (PageTab, PageTabBarProxy) -> TabItem
+    ) {
+        self.init(
+            state: state,
+            leading: { EmptyView() },
+            trailing: { EmptyView() },
+            tabItem: tabItem
+        )
+    }
+
+    /// Creates a tab bar with fixed edge content and a custom tab item view builder.
+    public init<Leading: View, Trailing: View, TabItem: View>(
+        state: PageTabBarState,
+        leadingPadding: CGFloat = 10,
+        trailingPadding: CGFloat = 10,
+        @ViewBuilder leading: () -> Leading = { EmptyView() },
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+        @ViewBuilder tabItem: @escaping @MainActor (PageTab, PageTabBarProxy) -> TabItem
+    ) {
         let hostingController = SafeAreaPaddingHostingController(
             rootView: PageTabBarContent(
                 leading: leading(),
                 trailing: trailing(),
                 leadingPadding: leadingPadding,
-                trailingPadding: trailingPadding
+                trailingPadding: trailingPadding,
+                tabItem: tabItem
             ).environment(state),
             ignoreSafeAreaPadding: .vertical
         )
@@ -46,19 +80,20 @@ public final class PageTabBar: ViewControllerContainerView {
     }
 
     public override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: PageTabBarView.height)
+        CGSize(width: UIView.noIntrinsicMetric, height: PageTabBarView<EmptyView>.height)
     }
 }
 
 @MainActor
-private struct PageTabBarContent<Leading: View, Trailing: View>: View {
+private struct PageTabBarContent<Leading: View, Trailing: View, TabItem: View>: View {
     let leading: Leading
     let trailing: Trailing
     let leadingPadding: CGFloat
     let trailingPadding: CGFloat
+    let tabItem: @MainActor (PageTab, PageTabBarProxy) -> TabItem
 
     var body: some View {
-        PageTabBarView()
+        PageTabBarView(tabItem: tabItem)
             .safeAreaInset(edge: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     leading

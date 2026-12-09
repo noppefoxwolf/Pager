@@ -10,7 +10,7 @@ UIKit pager view controller with a scroll-synced tab bar and indicator, built on
 - Shared tab bar state through `PageTabBarController.tabBarState`, including tab titles and transition progress.
 - Safe rotation/resizing: keeps the current tab and indicator aligned on size changes.
 - Customizable content insets per tab (`tabContentInsets`) for floating headers / safe areas.
-- Targets iOS 18+ and visionOS 2+ (Swift tools 6.2).
+- Targets iOS 18+ and visionOS 2+ (Swift tools 6.4).
 
 ## Installation (Swift Package Manager)
 Add the package to Xcode or your `Package.swift`:
@@ -117,10 +117,33 @@ let pageTabBar = PageTabBar(state: tabBarState, leadingPadding: 16, trailingPadd
 }
 ```
 
+Pass `tabItem` to customize each tab view using `PageTabBarProxy` (for example, to show a long-press `Menu` while keeping tap-to-select):
+
+```swift
+let pageTabBar = PageTabBar(state: tabBarState) { tab, proxy in
+    Menu {
+        Button("Rename", systemImage: "pencil") {
+            // Rename tab.
+        }
+        Button("Close", systemImage: "xmark", role: .destructive) {
+            // Close tab.
+        }
+    } label: {
+        PageTabLabel(tab.title, selectionProgress: proxy.selectionProgress(for: tab))
+    } primaryAction: {
+        proxy.select(tab)
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+}
+```
+
 ## Key types
 - `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `tabBarState`, `tabContentInsets`, and `reloadData()`.
 - `PageTab`: tab descriptor containing `title`, `id`, and a `viewControllerProvider`.
 - `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.tabBarState`.
+- `PageTabBarProxy`: proxy passed to `tabItem` builders for selecting tabs and reading selection progress.
+- `PageTabLabel`: default styled text label for `PageTabBar` items.
 - `PageTabBarState`: shared observable state used by `PageTabBarController` and `PageTabBar`.
 
 ## Examples

@@ -15,6 +15,22 @@ final class PageTabBarViewController: Pager.PageTabBarController, Pager.PageTabB
             self?.presentTitleEditor()
         }
         .labelStyle(.iconOnly)
+    } tabItem: { [weak self] tab, proxy in
+        Menu {
+            Button("Edit Title", systemImage: "pencil") {
+                self?.presentTitleEditor(for: tab)
+            }
+            Button("Close", systemImage: "xmark", role: .destructive) {
+                self?.tabs.removeAll { $0.id == tab.id }
+                self?.updateEditButtonState()
+            }
+        } label: {
+            PageTabLabel(tab.title, selectionProgress: proxy.selectionProgress(for: tab))
+        } primaryAction: {
+            proxy.select(tab)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
     }
     
     let logger = Logger(
@@ -143,6 +159,16 @@ extension PageTabBarViewController {
 
     fileprivate func presentTitleEditor() {
         guard let index = currentPageIndex else { return }
+        presentTitleEditor(at: index)
+    }
+
+    fileprivate func presentTitleEditor(for tab: PageTab) {
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        presentTitleEditor(at: index)
+    }
+
+    private func presentTitleEditor(at index: Int) {
+        guard tabs.indices.contains(index) else { return }
         let tab = tabs[index]
 
         let alert = UIAlertController(title: "Edit Title", message: nil, preferredStyle: .alert)
