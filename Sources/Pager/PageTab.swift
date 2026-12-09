@@ -12,6 +12,12 @@ public final class PageTab: Identifiable {
     @ObservationIgnored
     private var _viewController: UIViewController? = nil
 
+    /// The tab's view controller, or `nil` if it has not been loaded yet.
+    @MainActor
+    public var viewControllerIfLoaded: UIViewController? {
+        _viewController
+    }
+
     @MainActor
     public var viewController: UIViewController {
         if let _viewController {

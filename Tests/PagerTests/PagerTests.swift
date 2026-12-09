@@ -126,7 +126,9 @@ struct PagerTests {
             viewControllerProvider: { _ in nav }
         )
 
+        #expect(tab.viewControllerIfLoaded == nil)
         #expect(tab.viewController === nav)
+        #expect(tab.viewControllerIfLoaded === nav)
         #expect(nav.pageTab == nil)
         #expect(leaf.pageTab == nil)
         #expect(nav.pageTabBarController == nil)
