@@ -167,7 +167,7 @@ struct PagerTests {
 
     @Test
     func pageTabBarProxySelectsAndComputesSelectionProgress() {
-        let state = PageTabBarState()
+        let state = PagerState()
         let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
         let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
         let third = PageTab(title: "Third", id: "third") { _ in UIViewController() }
@@ -203,6 +203,29 @@ struct PagerTests {
             }
         }
         #expect(customTabBar.intrinsicContentSize.height == PageTabBarView<EmptyView>.height)
+    }
+
+    @Test func pagerStateIsSingleSourceOfTruthForTabs() {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        let controller = PageTabBarController(tabs: [first, second])
+
+        #expect(controller.tabs.map(\.id) == ["first", "second"])
+        #expect(controller.pagerState.tabs.map(\.id) == ["first", "second"])
+
+        controller.pagerState.position = 1
+        controller.tabs = [first]
+        #expect(controller.pagerState.tabs.map(\.id) == ["first"])
+        #expect(controller.pagerState.position == 0)
+    }
+
+    @Test func controllerProjectsFromExistingPagerState() {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let state = PagerState(tabs: [first])
+        let controller = PageTabBarController(pagerState: state)
+
+        #expect(controller.pagerState === state)
+        #expect(controller.tabs.map(\.id) == ["first"])
     }
 
     @Test func settingIdenticalTabInstancesSkipsReloadData() {

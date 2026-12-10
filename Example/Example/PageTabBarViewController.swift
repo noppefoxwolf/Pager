@@ -5,9 +5,9 @@ import os
 
 final class PageTabBarViewController: Pager.PageTabBarController, Pager.PageTabBarControllerDelegate {
 
-    lazy var pageTabBar = PageTabBar(state: tabBarState) {
+    lazy var pageTabBar = PageTabBar(state: pagerState) {
         Button("First Page", systemImage: "backward.end") { [weak self] in
-            self?.tabBarState.onSelect?(0)
+            self?.pagerState.onSelect?(0)
         }
         .labelStyle(.iconOnly)
     } trailing: { [weak self] in

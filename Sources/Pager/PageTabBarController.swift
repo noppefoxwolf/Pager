@@ -3,7 +3,17 @@ import ViewControllerContentConfiguration
 import os
 
 open class PageTabBarController: WorkaroundCollectionViewController {
-    public let tabBarState: PageTabBarState
+    /// The neutral model that owns the tab list and scroll position.
+    ///
+    /// The controller and `PageTabBar` both project from this model; it is
+    /// the single source of truth for `tabs`.
+    public let pagerState: PagerState
+
+    /// Former name of ``pagerState``.
+    @available(*, deprecated, renamed: "pagerState")
+    public var tabBarState: PagerState {
+        pagerState
+    }
 
     lazy var dataSource = UICollectionViewDiffableDataSource<Section, PageTab.ID>(
         collectionView: collectionView,
@@ -28,26 +38,40 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         category: #file
     )
 
-    public var tabs: [PageTab] = [] {
-        didSet {
-            guard !tabs.elementsEqual(oldValue, by: ===) else { return }
-            tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
-            tabBarState.tabs = tabs
-            tabBarState.position = min(
-                tabBarState.position,
-                Double(max(0, tabs.count - 1))
+    /// The tabs shown by the pager, forwarded to ``pagerState``.
+    ///
+    /// Assigning a list with the same tab instances in the same order is a
+    /// no-op. Otherwise the model is updated, the scroll position is clamped
+    /// to the new list, and the pager reloads its pages.
+    public var tabs: [PageTab] {
+        get {
+            pagerState.tabs
+        }
+        set {
+            guard !newValue.elementsEqual(pagerState.tabs, by: ===) else { return }
+            tabsByID = Dictionary(uniqueKeysWithValues: newValue.map { ($0.id, $0) })
+            pagerState.tabs = newValue
+            pagerState.position = min(
+                pagerState.position,
+                Double(max(0, newValue.count - 1))
             )
             reloadData()
         }
     }
 
-    // TODO: setTabs
-
     public init(tabs: [PageTab] = []) {
-        let tabBarState = PageTabBarState()
-        tabBarState.tabs = tabs
-        self.tabBarState = tabBarState
-        self.tabs = tabs
+        self.pagerState = PagerState(tabs: tabs)
+        super.init(collectionViewLayout: .paging())
+    }
+
+    /// Creates a pager projecting from an existing model.
+    ///
+    /// Use this when the model is created outside the controller, for
+    /// example to hand the same `PagerState` to a `PageTabBar` first. The
+    /// controller installs its selection handler on the model when its view
+    /// loads.
+    public init(pagerState: PagerState) {
+        self.pagerState = pagerState
         super.init(collectionViewLayout: .paging())
     }
 
@@ -70,7 +94,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     open override func viewDidLoad() {
         super.viewDidLoad()
 
-        tabBarState.onSelect = { [weak self] index in
+        pagerState.onSelect = { [weak self] index in
             self?.selectTab(at: index)
         }
     }
@@ -128,7 +152,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     }
 
     func update(_ percentComplete: Double) {
-        tabBarState.position = min(
+        pagerState.position = min(
             Double(max(0, tabs.count - 1)),
             max(0, percentComplete)
         )
