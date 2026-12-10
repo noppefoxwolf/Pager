@@ -70,7 +70,7 @@ final class PagesViewController: PageTabBarController {
 }
 ```
 
-`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`), the single source of truth shared by the pager and the tab bar: write `pagerState.tabs` (or the forwarding `PageTabBarController.tabs`) and the pager projects the change. The pager writes back `pagerState.position` while scrolling, and selecting a tab through `PageTabBar` writes the selection into the model, which scrolls the pager.
+`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`), the single source of truth shared by the pager and the tab bar: write `pagerState.tabs` (or the forwarding `PageTabBarController.tabs`) and the pager projects the change. The pager writes back `pagerState.position` while scrolling (`position` is read-only for consumers; drive the pager through the selection instead), and selecting a tab through `PageTabBar` writes the selection into the model, which scrolls the pager. Tab IDs must be unique: if a tab list contains duplicate IDs, later duplicates are dropped (first occurrence wins) and a fault is logged.
 
 Pass SwiftUI content to `trailing` to add fixed items beside the scrolling tabs:
 
@@ -91,7 +91,7 @@ Use `leading` for content at the other edge, either on its own or together with 
 let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("First Tab", systemImage: "backward.end") {
         if let first = pagerState.tabs.first {
-            pagerState.selectTab(id: first.id)
+            pagerState.selectedTabID = first.id
         }
     }
     .labelStyle(.iconOnly)
@@ -144,14 +144,18 @@ let pageTabBar = PageTabBar(pagerState: pagerState) { tab, proxy in
 ## Selection and visibility through state
 
 `PagerState` is the single source of truth; the pager and the tab bar
-are projections of it. Select a page by writing the model — plain
-assignment animates, or use `selectTab(id:animated:)` to choose:
+are projections of it. Select a page by writing the model:
 
 ```swift
-pagerState.selectTab(id: savedPageID, animated: false)  // restore selection
-pagerState.selectedTabID = "list"                       // animated
+pagerState.selectedTabID = savedPageID  // restore selection
+pagerState.selectedTabID = "list"
 let currentID = pagerState.selectedTabID
 ```
+
+Animation is decided by context: writing a selection while the pager
+is visible animates the scroll, while a selection written before the
+pager appears (restoring a saved selection) or applied when its tab
+arrives is applied without animation.
 
 Selection is tracked by ID across tab reorders. Writing an ID that is
 not in `tabs` keeps it as a pending selection, applied when such a tab

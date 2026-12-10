@@ -1,4 +1,5 @@
 import Observation
+import os
 
 /// Neutral model that owns the pager's state.
 ///
@@ -11,7 +12,7 @@ import Observation
 ///
 /// ```swift
 /// pagerState.tabs = [homeTab, listTab]
-/// pagerState.selectTab(id: "list", animated: true)
+/// pagerState.selectedTabID = "list"
 /// ```
 ///
 /// The controller observes the model and scrolls to match, and writes
@@ -28,13 +29,31 @@ public final class PagerState {
     /// tab is not in the list — whether it has not arrived yet or was
     /// removed — the selection is kept pending until a tab with that ID
     /// appears or a new selection is written.
-    public var tabs: [PageTab]
+    ///
+    /// Tab IDs must be unique. If the assigned list contains duplicate
+    /// IDs, later duplicates are dropped (first occurrence wins) and a
+    /// fault is logged, rather than trapping in the diffable data
+    /// source.
+    public var tabs: [PageTab] {
+        didSet {
+            let deduplicated = Self.deduplicated(tabs)
+            if deduplicated.count != tabs.count {
+                Self.logger.fault(
+                    "Duplicate PageTab IDs in tabs; dropping later duplicates. Tab IDs must be unique."
+                )
+                tabs = deduplicated
+            }
+        }
+    }
 
     /// Fractional scroll position, in page units.
     ///
     /// The pager updates this while scrolling; the tab bar reads it to
-    /// drive its indicator and selection progress.
-    public var position: Double
+    /// drive its indicator and selection progress. Read-only for
+    /// consumers: writing it would move the indicator without
+    /// scrolling the pager. Drive the pager by writing
+    /// ``selectedTabID`` instead.
+    public internal(set) var position: Double
 
     /// The ID of the selected page.
     ///
@@ -47,10 +66,11 @@ public final class PagerState {
     /// user swipes to another page, the pager writes the settled page's
     /// ID back here, replacing any pending selection.
     ///
-    /// Plain assignment animates the scroll. Use
-    /// ``selectTab(id:animated:)`` to choose. Writing a new selection
-    /// while a swipe is in flight interrupts the swipe and scrolls to
-    /// the written page.
+    /// Writing a selection while the pager is visible animates the
+    /// scroll; a selection written before the pager appears (or
+    /// applied when its tab arrives) is applied without animation.
+    /// Writing a new selection while a swipe is in flight interrupts
+    /// the swipe and scrolls to the written page.
     public var selectedTabID: PageTab.ID?
 
     /// IDs of the pages whose cells are currently visible, including
@@ -59,18 +79,25 @@ public final class PagerState {
     /// Maintained by `PageTabBarController`; read-only for consumers.
     public internal(set) var visibleTabIDs: Set<PageTab.ID> = []
 
-    /// Animation preference for the next selection change, recorded by
-    /// ``selectTab(id:animated:)`` and consumed by the controller.
-    @ObservationIgnored
-    var nextSelectionAnimated = true
+    private static let logger = Logger(
+        subsystem: "Pager",
+        category: "PagerState"
+    )
+
+    /// Drops later tabs whose ID already appeared, keeping order.
+    static func deduplicated(_ tabs: [PageTab]) -> [PageTab] {
+        var seen: Set<PageTab.ID> = []
+        return tabs.filter { seen.insert($0.id).inserted }
+    }
 
     /// Creates a model with the given tabs, settled on the first page.
     ///
-    /// To restore a saved selection, assign ``selectedTabID`` (or call
-    /// ``selectTab(id:animated:)``) after initialization; it may be
-    /// assigned before the controller's view loads, and may reference a
-    /// tab that is not in `tabs` yet.
+    /// To restore a saved selection, assign ``selectedTabID`` after
+    /// initialization; it may be assigned before the controller's view
+    /// loads, and may reference a tab that is not in `tabs` yet. It is
+    /// applied without animation when the pager appears.
     public init(tabs: [PageTab] = []) {
+        let tabs = Self.deduplicated(tabs)
         self.tabs = tabs
         self.position = 0
         self.selectedTabID = tabs.first?.id
@@ -80,15 +107,5 @@ public final class PagerState {
     public var selectedTab: PageTab? {
         guard let selectedTabID else { return nil }
         return tabs.first { $0.id == selectedTabID }
-    }
-
-    /// Selects the page with the given ID, scrolling to it with or
-    /// without animation.
-    ///
-    /// The ID may reference a tab that is not in `tabs` yet; the
-    /// selection is applied when such a tab arrives.
-    public func selectTab(id: PageTab.ID, animated: Bool = true) {
-        nextSelectionAnimated = animated
-        selectedTabID = id
     }
 }

@@ -286,16 +286,14 @@ struct PagerTests {
         let state = pager.pagerState
         #expect(state.selectedTabID == "first")
 
+        // Restoring a selection before appearance applies it without
+        // animation when the pager appears.
+        state.selectedTabID = "third"
+
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.rootViewController = pager
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        for _ in 0..<5 {
-            await Task.yield()
-            window.layoutIfNeeded()
-        }
-
-        state.selectTab(id: "third", animated: false)
         for _ in 0..<5 {
             await Task.yield()
             window.layoutIfNeeded()
@@ -333,9 +331,10 @@ struct PagerTests {
         #expect(state.position == 2)
 
         // Removing it again and writing a new selection replaces the
-        // pending selection.
+        // pending selection. The tab-list change re-centers on the new
+        // selection without animation.
+        state.selectedTabID = "second"
         state.tabs = [first, second]
-        state.selectTab(id: "second", animated: false)
         for _ in 0..<5 {
             await Task.yield()
             window.layoutIfNeeded()
@@ -368,13 +367,18 @@ struct PagerTests {
         #expect(state.visibleTabIDs.contains("page-0"))
         #expect(state.selectedTabID == "page-0")
 
-        // Writing the selection into the model scrolls the pager.
-        state.selectTab(id: "page-2", animated: false)
+        // Writing the selection into the model scrolls the pager
+        // (animated, since it is visible). Simulate the scroll
+        // settling on the target page.
+        state.selectedTabID = "page-2"
         for _ in 0..<5 {
             await Task.yield()
             window.layoutIfNeeded()
         }
         #expect(state.selectedTabID == "page-2")
+        let pageWidth = pager.collectionView.bounds.width
+        pager.collectionView.contentOffset.x = pageWidth * 2
+        pager.scrollViewDidEndScrollingAnimation(pager.collectionView)
         #expect(state.position == 2)
         #expect(delegate.finishedTabIDs.last == "page-2")
         #expect(state.visibleTabIDs.contains("page-2"))
@@ -387,6 +391,24 @@ struct PagerTests {
         #expect(state.selectedTabID == "page-1")
         #expect(delegate.finishedTabIDs.last == "page-1")
     }
+
+    @Test
+    func duplicateTabIDsAreDeduplicatedFirstWins() {
+        let first = PageTab(title: "First", id: "dup") { _ in UIViewController() }
+        let duplicate = PageTab(title: "Duplicate", id: "dup") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+
+        // In init and on later assignment alike, later duplicates are
+        // dropped instead of trapping.
+        let state = PagerState(tabs: [first, duplicate, second])
+        #expect(state.tabs.map(\.id) == ["dup", "second"])
+        #expect(state.tabs.first === first)
+
+        state.tabs = [second, duplicate, first]
+        #expect(state.tabs.map(\.id) == ["second", "dup"])
+        #expect(state.tabs.last === duplicate)
+    }
+
 
 }
 

@@ -92,10 +92,13 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 
     open override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        reloadData()
-        // Apply any selection written while the view was away, without
-        // animation. Re-evaluating on every appearance is a no-op when
-        // the selected page is already centered.
+        // Project the model without reloading: applyState reloads only
+        // when the tab list actually changed since it was last applied
+        // (including the first appearance, when the snapshot is still
+        // empty), so re-appearing does not churn child view controllers.
+        // Any selection written while the view was away is applied
+        // without animation; re-evaluating is a no-op when the selected
+        // page is already centered.
         applyState(animated: false)
     }
 
@@ -178,7 +181,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// removed — until a tab with that ID appears or the consumer
     /// writes a new selection. The controller keeps no copy of the tab
     /// list to tell the two apart.
-    private func applyState(animated animatedOverride: Bool? = nil) {
+    private func applyState(animated: Bool = true) {
         let newTabs = pagerState.tabs
         // Change detection is derived from what the collection view
         // currently shows (snapshot IDs, in order) plus instance
@@ -188,7 +191,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             appliedIDs != newTabs.map(\.id)
             || newTabs.contains { tabsByID[$0.id] !== $0 }
 
-        tabsByID = Dictionary(uniqueKeysWithValues: newTabs.map { ($0.id, $0) })
+        tabsByID = Dictionary(
+            newTabs.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         pagerState.position = min(
             pagerState.position,
             Double(max(0, newTabs.count - 1))
@@ -199,24 +205,24 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             reloadData()
         }
         guard isViewLoaded else { return }
-        // A tab-list change re-centers on the selected page without
-        // animation; selection writes animate unless they say otherwise.
-        scrollToSelectionIfNeeded(
-            animated: animatedOverride ?? (tabsChanged ? false : nil)
-        )
+        // Animation is decided by context, not recorded intent: a
+        // selection write while visible animates, while re-centering
+        // after a tab-list change (or applying state on appearance,
+        // which passes `animated: false`) does not.
+        scrollToSelectionIfNeeded(animated: animated && !tabsChanged)
     }
 
-    private func scrollToSelectionIfNeeded(animated animatedOverride: Bool? = nil) {
+    /// Scrolls to the selected page if it is not already centered.
+    ///
+    /// A selection whose tab is not in `tabs` is pending: nothing
+    /// happens until the tab arrives or a new selection is written.
+    private func scrollToSelectionIfNeeded(animated: Bool) {
         guard let selectedTabID = pagerState.selectedTabID,
             let index = tabs.firstIndex(where: { $0.id == selectedTabID })
-        else {
-            return
-        }
+        else { return }
         let target = Double(index)
         guard abs(pagerState.position - target) > 0.001 else { return }
 
-        let animated = animatedOverride ?? pagerState.nextSelectionAnimated
-        pagerState.nextSelectionAnimated = true
         collectionView.layoutIfNeeded()
         collectionView.scrollToItem(
             at: IndexPath(row: index, section: 0),
@@ -240,7 +246,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     public func reloadData() {
         guard isViewLoaded else { return }
 
-        tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        tabsByID = Dictionary(
+            tabs.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         var snapshot = NSDiffableDataSourceSnapshot<Section, PageTab.ID>()
         snapshot.appendSections([.main])

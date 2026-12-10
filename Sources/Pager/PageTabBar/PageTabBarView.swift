@@ -17,12 +17,12 @@ public struct PageTabBarProxy {
 
     public func select(id: PageTab.ID) {
         guard state.tabs.contains(where: { $0.id == id }) else { return }
-        state.selectTab(id: id, animated: true)
+        state.selectedTabID = id
     }
 
     public func select(at index: Int) {
         guard state.tabs.indices.contains(index) else { return }
-        state.selectTab(id: state.tabs[index].id, animated: true)
+        state.selectedTabID = state.tabs[index].id
     }
 
     public func selectionProgress(for tab: PageTab) -> Double {
