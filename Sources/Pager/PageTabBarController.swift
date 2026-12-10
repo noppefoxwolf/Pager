@@ -181,7 +181,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// removed — until a tab with that ID appears or the consumer
     /// writes a new selection. The controller keeps no copy of the tab
     /// list to tell the two apart.
-    private func applyState(animated animatedOverride: Bool? = nil) {
+    private func applyState(animated: Bool = true) {
         let newTabs = pagerState.tabs
         // Change detection is derived from what the collection view
         // currently shows (snapshot IDs, in order) plus instance
@@ -205,35 +205,24 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             reloadData()
         }
         guard isViewLoaded else { return }
-        // A tab-list change re-centers on the selected page without
-        // animation; selection writes animate unless they say otherwise.
-        scrollToSelectionIfNeeded(
-            animated: animatedOverride ?? (tabsChanged ? false : nil)
-        )
+        // Animation is decided by context, not recorded intent: a
+        // selection write while visible animates, while re-centering
+        // after a tab-list change (or applying state on appearance,
+        // which passes `animated: false`) does not.
+        scrollToSelectionIfNeeded(animated: animated && !tabsChanged)
     }
 
-    private func scrollToSelectionIfNeeded(animated animatedOverride: Bool? = nil) {
-        guard let selectedTabID = pagerState.selectedTabID else {
-            // No selection: any recorded intent is stale.
-            _ = pagerState.consumeSelectionAnimationIntent(for: nil)
-            return
-        }
-        guard let index = tabs.firstIndex(where: { $0.id == selectedTabID }) else {
-            // Pending selection: keep the intent until the tab arrives,
-            // unless it was recorded for a different ID.
-            if pagerState.selectionAnimationIntent?.id != selectedTabID {
-                _ = pagerState.consumeSelectionAnimationIntent(for: selectedTabID)
-            }
-            return
-        }
-        // The selected page is present, so this pass decides the scroll:
-        // consume the animation intent now, even if no scroll turns out
-        // to be needed, so it cannot leak into a later selection write.
-        let intent = pagerState.consumeSelectionAnimationIntent(for: selectedTabID)
+    /// Scrolls to the selected page if it is not already centered.
+    ///
+    /// A selection whose tab is not in `tabs` is pending: nothing
+    /// happens until the tab arrives or a new selection is written.
+    private func scrollToSelectionIfNeeded(animated: Bool) {
+        guard let selectedTabID = pagerState.selectedTabID,
+            let index = tabs.firstIndex(where: { $0.id == selectedTabID })
+        else { return }
         let target = Double(index)
         guard abs(pagerState.position - target) > 0.001 else { return }
 
-        let animated = animatedOverride ?? intent ?? true
         collectionView.layoutIfNeeded()
         collectionView.scrollToItem(
             at: IndexPath(row: index, section: 0),

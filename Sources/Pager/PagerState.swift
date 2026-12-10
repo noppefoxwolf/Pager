@@ -12,7 +12,7 @@ import os
 ///
 /// ```swift
 /// pagerState.tabs = [homeTab, listTab]
-/// pagerState.selectTab(id: "list", animated: true)
+/// pagerState.selectedTabID = "list"
 /// ```
 ///
 /// The controller observes the model and scrolls to match, and writes
@@ -51,8 +51,8 @@ public final class PagerState {
     /// The pager updates this while scrolling; the tab bar reads it to
     /// drive its indicator and selection progress. Read-only for
     /// consumers: writing it would move the indicator without
-    /// scrolling the pager. Drive the pager through ``selectedTabID``
-    /// or ``selectTab(id:animated:)`` instead.
+    /// scrolling the pager. Drive the pager by writing
+    /// ``selectedTabID`` instead.
     public internal(set) var position: Double
 
     /// The ID of the selected page.
@@ -66,10 +66,11 @@ public final class PagerState {
     /// user swipes to another page, the pager writes the settled page's
     /// ID back here, replacing any pending selection.
     ///
-    /// Plain assignment animates the scroll. Use
-    /// ``selectTab(id:animated:)`` to choose. Writing a new selection
-    /// while a swipe is in flight interrupts the swipe and scrolls to
-    /// the written page.
+    /// Writing a selection while the pager is visible animates the
+    /// scroll; a selection written before the pager appears (or
+    /// applied when its tab arrives) is applied without animation.
+    /// Writing a new selection while a swipe is in flight interrupts
+    /// the swipe and scrolls to the written page.
     public var selectedTabID: PageTab.ID?
 
     /// IDs of the pages whose cells are currently visible, including
@@ -77,14 +78,6 @@ public final class PagerState {
     ///
     /// Maintained by `PageTabBarController`; read-only for consumers.
     public internal(set) var visibleTabIDs: Set<PageTab.ID> = []
-
-    /// Animation preference recorded by ``selectTab(id:animated:)``,
-    /// scoped to the selection it was recorded for and consumed by the
-    /// controller on the observation pass that applies that selection.
-    /// Scoping it to an ID keeps a stale preference from leaking into
-    /// a later, unrelated selection write.
-    @ObservationIgnored
-    var selectionAnimationIntent: (id: PageTab.ID, animated: Bool)?
 
     private static let logger = Logger(
         subsystem: "Pager",
@@ -97,28 +90,12 @@ public final class PagerState {
         return tabs.filter { seen.insert($0.id).inserted }
     }
 
-    /// Consumes the recorded animation preference for `id`, if any.
-    ///
-    /// A preference recorded for a different ID is stale — a later
-    /// plain ``selectedTabID`` assignment superseded it — and is
-    /// discarded. Returns `nil` when no preference applies, meaning
-    /// the caller should use its default.
-    func consumeSelectionAnimationIntent(for id: PageTab.ID?) -> Bool? {
-        guard let intent = selectionAnimationIntent else { return nil }
-        guard intent.id == id else {
-            selectionAnimationIntent = nil
-            return nil
-        }
-        selectionAnimationIntent = nil
-        return intent.animated
-    }
-
     /// Creates a model with the given tabs, settled on the first page.
     ///
-    /// To restore a saved selection, assign ``selectedTabID`` (or call
-    /// ``selectTab(id:animated:)``) after initialization; it may be
-    /// assigned before the controller's view loads, and may reference a
-    /// tab that is not in `tabs` yet.
+    /// To restore a saved selection, assign ``selectedTabID`` after
+    /// initialization; it may be assigned before the controller's view
+    /// loads, and may reference a tab that is not in `tabs` yet. It is
+    /// applied without animation when the pager appears.
     public init(tabs: [PageTab] = []) {
         let tabs = Self.deduplicated(tabs)
         self.tabs = tabs
@@ -130,15 +107,5 @@ public final class PagerState {
     public var selectedTab: PageTab? {
         guard let selectedTabID else { return nil }
         return tabs.first { $0.id == selectedTabID }
-    }
-
-    /// Selects the page with the given ID, scrolling to it with or
-    /// without animation.
-    ///
-    /// The ID may reference a tab that is not in `tabs` yet; the
-    /// selection is applied when such a tab arrives.
-    public func selectTab(id: PageTab.ID, animated: Bool = true) {
-        selectionAnimationIntent = (id: id, animated: animated)
-        selectedTabID = id
     }
 }

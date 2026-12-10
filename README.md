@@ -91,7 +91,7 @@ Use `leading` for content at the other edge, either on its own or together with 
 let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("First Tab", systemImage: "backward.end") {
         if let first = pagerState.tabs.first {
-            pagerState.selectTab(id: first.id)
+            pagerState.selectedTabID = first.id
         }
     }
     .labelStyle(.iconOnly)
@@ -144,14 +144,18 @@ let pageTabBar = PageTabBar(pagerState: pagerState) { tab, proxy in
 ## Selection and visibility through state
 
 `PagerState` is the single source of truth; the pager and the tab bar
-are projections of it. Select a page by writing the model — plain
-assignment animates, or use `selectTab(id:animated:)` to choose:
+are projections of it. Select a page by writing the model:
 
 ```swift
-pagerState.selectTab(id: savedPageID, animated: false)  // restore selection
-pagerState.selectedTabID = "list"                       // animated
+pagerState.selectedTabID = savedPageID  // restore selection
+pagerState.selectedTabID = "list"
 let currentID = pagerState.selectedTabID
 ```
+
+Animation is decided by context: writing a selection while the pager
+is visible animates the scroll, while a selection written before the
+pager appears (restoring a saved selection) or applied when its tab
+arrives is applied without animation.
 
 Selection is tracked by ID across tab reorders. Writing an ID that is
 not in `tabs` keeps it as a pending selection, applied when such a tab
