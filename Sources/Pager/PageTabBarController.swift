@@ -30,6 +30,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 
     public var tabs: [PageTab] = [] {
         didSet {
+            guard !tabs.elementsEqual(oldValue, by: ===) else { return }
             tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
             tabBarState.tabs = tabs
             tabBarState.position = min(
