@@ -388,6 +388,63 @@ struct PagerTests {
         #expect(delegate.finishedTabIDs.last == "page-1")
     }
 
+    @Test
+    func duplicateTabIDsAreDeduplicatedFirstWins() {
+        let first = PageTab(title: "First", id: "dup") { _ in UIViewController() }
+        let duplicate = PageTab(title: "Duplicate", id: "dup") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+
+        // In init and on later assignment alike, later duplicates are
+        // dropped instead of trapping.
+        let state = PagerState(tabs: [first, duplicate, second])
+        #expect(state.tabs.map(\.id) == ["dup", "second"])
+        #expect(state.tabs.first === first)
+
+        state.tabs = [second, duplicate, first]
+        #expect(state.tabs.map(\.id) == ["second", "dup"])
+        #expect(state.tabs.last === duplicate)
+    }
+
+    @Test
+    func animationIntentDoesNotLeakIntoNextSelection() async {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        let pager = PageTabBarController(tabs: [first, second])
+        let state = pager.pagerState
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTabID == "first")
+        #expect(state.position == 0)
+
+        // Selecting the already-centered page without animation must
+        // consume the intent even though no scroll happens.
+        state.selectTab(id: "first", animated: false)
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectionAnimationIntent == nil)
+
+        // An intent superseded by a plain assignment to a different ID
+        // is discarded rather than applied to that selection.
+        state.selectTab(id: "second", animated: false)
+        state.selectedTabID = "first"
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectionAnimationIntent == nil)
+        #expect(state.selectedTabID == "first")
+        #expect(state.position == 0)
+    }
+
 }
 
 @MainActor

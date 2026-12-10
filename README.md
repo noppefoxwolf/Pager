@@ -70,7 +70,7 @@ final class PagesViewController: PageTabBarController {
 }
 ```
 
-`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`), the single source of truth shared by the pager and the tab bar: write `pagerState.tabs` (or the forwarding `PageTabBarController.tabs`) and the pager projects the change. The pager writes back `pagerState.position` while scrolling, and selecting a tab through `PageTabBar` writes the selection into the model, which scrolls the pager.
+`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`), the single source of truth shared by the pager and the tab bar: write `pagerState.tabs` (or the forwarding `PageTabBarController.tabs`) and the pager projects the change. The pager writes back `pagerState.position` while scrolling (`position` is read-only for consumers; drive the pager through the selection instead), and selecting a tab through `PageTabBar` writes the selection into the model, which scrolls the pager. Tab IDs must be unique: if a tab list contains duplicate IDs, later duplicates are dropped (first occurrence wins) and a fault is logged.
 
 Pass SwiftUI content to `trailing` to add fixed items beside the scrolling tabs:
 

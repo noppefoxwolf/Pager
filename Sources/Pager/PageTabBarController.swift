@@ -92,10 +92,13 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 
     open override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        reloadData()
-        // Apply any selection written while the view was away, without
-        // animation. Re-evaluating on every appearance is a no-op when
-        // the selected page is already centered.
+        // Project the model without reloading: applyState reloads only
+        // when the tab list actually changed since it was last applied
+        // (including the first appearance, when the snapshot is still
+        // empty), so re-appearing does not churn child view controllers.
+        // Any selection written while the view was away is applied
+        // without animation; re-evaluating is a no-op when the selected
+        // page is already centered.
         applyState(animated: false)
     }
 
@@ -188,7 +191,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             appliedIDs != newTabs.map(\.id)
             || newTabs.contains { tabsByID[$0.id] !== $0 }
 
-        tabsByID = Dictionary(uniqueKeysWithValues: newTabs.map { ($0.id, $0) })
+        tabsByID = Dictionary(
+            newTabs.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         pagerState.position = min(
             pagerState.position,
             Double(max(0, newTabs.count - 1))
@@ -207,16 +213,27 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     }
 
     private func scrollToSelectionIfNeeded(animated animatedOverride: Bool? = nil) {
-        guard let selectedTabID = pagerState.selectedTabID,
-            let index = tabs.firstIndex(where: { $0.id == selectedTabID })
-        else {
+        guard let selectedTabID = pagerState.selectedTabID else {
+            // No selection: any recorded intent is stale.
+            _ = pagerState.consumeSelectionAnimationIntent(for: nil)
             return
         }
+        guard let index = tabs.firstIndex(where: { $0.id == selectedTabID }) else {
+            // Pending selection: keep the intent until the tab arrives,
+            // unless it was recorded for a different ID.
+            if pagerState.selectionAnimationIntent?.id != selectedTabID {
+                _ = pagerState.consumeSelectionAnimationIntent(for: selectedTabID)
+            }
+            return
+        }
+        // The selected page is present, so this pass decides the scroll:
+        // consume the animation intent now, even if no scroll turns out
+        // to be needed, so it cannot leak into a later selection write.
+        let intent = pagerState.consumeSelectionAnimationIntent(for: selectedTabID)
         let target = Double(index)
         guard abs(pagerState.position - target) > 0.001 else { return }
 
-        let animated = animatedOverride ?? pagerState.nextSelectionAnimated
-        pagerState.nextSelectionAnimated = true
+        let animated = animatedOverride ?? intent ?? true
         collectionView.layoutIfNeeded()
         collectionView.scrollToItem(
             at: IndexPath(row: index, section: 0),
@@ -240,7 +257,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     public func reloadData() {
         guard isViewLoaded else { return }
 
-        tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        tabsByID = Dictionary(
+            tabs.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         var snapshot = NSDiffableDataSourceSnapshot<Section, PageTab.ID>()
         snapshot.appendSections([.main])
