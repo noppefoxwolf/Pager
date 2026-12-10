@@ -223,6 +223,12 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         let target = Double(index)
         guard abs(pagerState.position - target) > 0.001 else { return }
 
+        if animated {
+            // The guard above ensures the selected page is not already
+            // centered, so this scroll is a transition to a different
+            // page.
+            delegate?.pageTabBarController(self, willTransitionTo: [tabs[index]])
+        }
         collectionView.layoutIfNeeded()
         collectionView.scrollToItem(
             at: IndexPath(row: index, section: 0),
@@ -256,14 +262,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         snapshot.appendItems(tabs.map(\.id), toSection: .main)
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
 
-        let diff = dataSource.snapshot().itemIdentifiers.difference(from: snapshot.itemIdentifiers)
-
-        dataSource.apply(snapshot, animatingDifferences: false) { [weak self] in
-            guard let self else { return }
-            if !diff.isEmpty {
-                delegate?.pageTabBarController(self, didFinishTransitionTo: currentTab)
-            }
-        }
+        // Reloading is not a transition: no delegate callbacks here.
+        // If the tab-list change moves the settled page, that is
+        // reported by the selection application in `applyState`.
+        dataSource.apply(snapshot, animatingDifferences: false)
         view.setNeedsLayout()
     }
 
@@ -296,6 +298,27 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         finishTransition()
     }
 
+    open override func scrollViewWillEndDragging(
+        _ scrollView: UIScrollView,
+        withVelocity velocity: CGPoint,
+        targetContentOffset: UnsafeMutablePointer<CGPoint>
+    ) {
+        // The drag target is the page the pager will settle on. Report
+        // the transition start once, here, rather than on every cell
+        // display during the drag.
+        let width = collectionView.bounds.width
+        guard width > 0 else { return }
+        let index = min(
+            max(0, Int((targetContentOffset.pointee.x / width).rounded())),
+            max(0, tabs.count - 1)
+        )
+        guard tabs.indices.contains(index) else { return }
+        let targetTab = tabs[index]
+        if targetTab.id != pagerState.selectedTabID {
+            delegate?.pageTabBarController(self, willTransitionTo: [targetTab])
+        }
+    }
+
     open override func scrollViewDidEndDragging(
         _ scrollView: UIScrollView,
         willDecelerate decelerate: Bool
@@ -305,11 +328,19 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         }
     }
 
-    /// Settles on the centered page: writes the selection back into the
-    /// model and notifies the delegate.
+    /// Settles on the centered page: writes the selection back into
+    /// the model and, if that changes the selection, notifies the
+    /// delegate once.
+    ///
+    /// The previously settled page is the selection the model held
+    /// before this write-back, so no separate tracking state is
+    /// needed. A selection the consumer already wrote into the model
+    /// settles without a callback — observing the model is how that
+    /// change is received.
     func finishTransition(settledTab: PageTab? = nil) {
         setCurrentContentScrollView()
         let settledTab = settledTab ?? currentTab
+        let previousSelectedTabID = pagerState.selectedTabID
         if let settledTab,
             let index = tabs.firstIndex(where: { $0.id == settledTab.id })
         {
@@ -319,7 +350,9 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             pagerState.position = Double(index)
             pagerState.selectedTabID = settledTab.id
         }
-        delegate?.pageTabBarController(self, didFinishTransitionTo: settledTab)
+        if settledTab?.id != previousSelectedTabID {
+            delegate?.pageTabBarController(self, didFinishTransitionTo: settledTab)
+        }
     }
 
     open override func collectionView(
@@ -332,8 +365,9 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         else {
             return
         }
+        // Cell display is visibility, not a transition start:
+        // record it in the model and leave the delegate alone.
         pagerState.visibleTabIDs.insert(id)
-        delegate?.pageTabBarController(self, willTransitionTo: [tab])
     }
 
     open override func collectionView(

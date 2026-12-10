@@ -168,6 +168,20 @@ received. `pagerState.visibleTabIDs` likewise holds the IDs of the
 pages whose cells are currently visible, including both pages during
 a swipe.
 
+## Transition callbacks
+
+`PageTabBarControllerDelegate` marks the start and end of page
+transitions; selection and visibility themselves are observed on
+`PagerState`. `willTransitionTo` is called once when a transition
+toward a different page begins (an animated selection scroll, or the
+end of a user drag whose target page differs from the selected page) —
+not for cell display or prefetching. `didFinishTransitionTo` is
+called once when settling changes the selection in the model (a swipe
+to a different page) — not from `reloadData()` or tab-list changes,
+not when a swipe returns to the already-selected page, and not when
+settling on a selection already written into the model, which is
+received by observing `PagerState` instead.
+
 ## Key types
 - `PageTabBarController`: horizontally paged collection view controller exposing `tabs` (forwarded to the model), `pagerState`, `tabContentInsets`, and `reloadData()`. It observes the model and projects it; transition callbacks remain on `PageTabBarControllerDelegate`.
 - `PageTab`: tab descriptor containing `title`, `id`, and a `viewControllerProvider`.
