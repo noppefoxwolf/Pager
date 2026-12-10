@@ -55,7 +55,6 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 
     public init(tabs: [PageTab] = []) {
         self.pagerState = PagerState(tabs: tabs)
-        self.lastAppliedTabs = tabs
         super.init(collectionViewLayout: .paging())
     }
 
@@ -67,7 +66,6 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// applied when the view appears.
     public init(pagerState: PagerState) {
         self.pagerState = pagerState
-        self.lastAppliedTabs = pagerState.tabs
         super.init(collectionViewLayout: .paging())
     }
 
@@ -95,23 +93,20 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     open override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         reloadData()
-        // Apply any selection written before the view appeared, without
-        // animation, then treat later selection writes as animated
-        // unless they say otherwise.
-        applyState()
-        hasAppeared = true
+        // Apply any selection written while the view was away, without
+        // animation. Re-evaluating on every appearance is a no-op when
+        // the selected page is already centered.
+        applyState(animated: false)
     }
 
     open override func scrollViewDidScroll(_ scrollView: UIScrollView) {
         update(percentComplete)
     }
 
+    /// Derived lookup cache for the cell provider, rebuilt from
+    /// `pagerState.tabs` whenever state is applied. Not a second source
+    /// of truth: the model owns the tab list.
     private var tabsByID: [PageTab.ID: PageTab] = [:]
-    /// Tab list as of the last `applyState()`, used to detect reloads and
-    /// a selected tab disappearing (as opposed to a pending selection
-    /// whose tab has not arrived yet).
-    private var lastAppliedTabs: [PageTab]
-    private var hasAppeared = false
 
     lazy var cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, PageTab.ID>(
         handler: { [unowned self] cell, indexPath, item in
@@ -177,27 +172,22 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// Projects the current model onto the collection view: reloads when
     /// the tab list changed, and scrolls when the selected page is not
     /// the centered one.
-    private func applyState() {
+    ///
+    /// A `selectedTabID` that is not in `tabs` is a pending selection:
+    /// it is kept as-is — whether its tab has not arrived yet or was
+    /// removed — until a tab with that ID appears or the consumer
+    /// writes a new selection. The controller keeps no copy of the tab
+    /// list to tell the two apart.
+    private func applyState(animated animatedOverride: Bool? = nil) {
         let newTabs = pagerState.tabs
-        let tabsChanged = !newTabs.elementsEqual(lastAppliedTabs, by: ===)
+        // Change detection is derived from what the collection view
+        // currently shows (snapshot IDs, in order) plus instance
+        // identity, so no tab-list copy is kept here.
+        let appliedIDs = isViewLoaded ? dataSource.snapshot().itemIdentifiers : []
+        let tabsChanged =
+            appliedIDs != newTabs.map(\.id)
+            || newTabs.contains { tabsByID[$0.id] !== $0 }
 
-        // If the selected tab was present before and is gone now, fall
-        // back to the page at the current position. A selected ID that
-        // was never in the list is a pending selection and is kept until
-        // its tab arrives.
-        if let selectedTabID = pagerState.selectedTabID,
-            !newTabs.contains(where: { $0.id == selectedTabID }),
-            lastAppliedTabs.contains(where: { $0.id == selectedTabID })
-        {
-            let index = min(
-                max(0, Int(pagerState.position.rounded())),
-                max(0, newTabs.count - 1)
-            )
-            pagerState.selectedTabID =
-                newTabs.indices.contains(index) ? newTabs[index].id : nil
-        }
-
-        lastAppliedTabs = newTabs
         tabsByID = Dictionary(uniqueKeysWithValues: newTabs.map { ($0.id, $0) })
         pagerState.position = min(
             pagerState.position,
@@ -205,13 +195,15 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         )
         pagerState.visibleTabIDs.formIntersection(Set(newTabs.map(\.id)))
 
-        guard isViewLoaded else { return }
         if tabsChanged {
             reloadData()
         }
+        guard isViewLoaded else { return }
         // A tab-list change re-centers on the selected page without
         // animation; selection writes animate unless they say otherwise.
-        scrollToSelectionIfNeeded(animated: tabsChanged ? false : nil)
+        scrollToSelectionIfNeeded(
+            animated: animatedOverride ?? (tabsChanged ? false : nil)
+        )
     }
 
     private func scrollToSelectionIfNeeded(animated animatedOverride: Bool? = nil) {
@@ -223,7 +215,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         let target = Double(index)
         guard abs(pagerState.position - target) > 0.001 else { return }
 
-        let animated = hasAppeared && (animatedOverride ?? pagerState.nextSelectionAnimated)
+        let animated = animatedOverride ?? pagerState.nextSelectionAnimated
         pagerState.nextSelectionAnimated = true
         collectionView.layoutIfNeeded()
         collectionView.scrollToItem(

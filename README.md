@@ -154,9 +154,10 @@ let currentID = pagerState.selectedTabID
 ```
 
 Selection is tracked by ID across tab reorders. Writing an ID that is
-not in `tabs` yet keeps it as a pending selection, applied when such a
-tab arrives; if the selected tab is removed, selection falls back to
-the page at the current position. When the user swipes, the pager
+not in `tabs` keeps it as a pending selection, applied when such a tab
+arrives. Removing the selected tab likewise leaves the selection
+pending — it is applied again if the tab returns, or replaced when a
+new selection is written. When the user swipes, the pager
 writes the settled page's ID back into `selectedTabID`, so observing
 the model (for example from SwiftUI) is how selection changes are
 received. `pagerState.visibleTabIDs` likewise holds the IDs of the

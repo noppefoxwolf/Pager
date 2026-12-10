@@ -312,14 +312,36 @@ struct PagerTests {
         #expect(state.selectedTabID == "third")
         #expect(state.position == 0)
 
-        // Removing the selected page falls back to the page at the
-        // current position.
+        // Removing the selected page leaves the selection pending: it
+        // is kept as-is, with no fallback, until the tab returns or a
+        // new selection is written.
         state.tabs = [first, second]
         for _ in 0..<5 {
             await Task.yield()
             window.layoutIfNeeded()
         }
-        #expect(state.selectedTabID == "first")
+        #expect(state.selectedTabID == "third")
+        #expect(state.selectedTab == nil)
+
+        // When the tab returns, the pending selection applies again.
+        state.tabs = [first, second, third]
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTab === third)
+        #expect(state.position == 2)
+
+        // Removing it again and writing a new selection replaces the
+        // pending selection.
+        state.tabs = [first, second]
+        state.selectTab(id: "second", animated: false)
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTab === second)
+        #expect(state.position == 1)
     }
 
     @Test

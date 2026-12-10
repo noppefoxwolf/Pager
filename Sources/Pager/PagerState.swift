@@ -24,9 +24,10 @@ public final class PagerState {
     /// The tabs currently shown by the pager and the tab bar.
     ///
     /// Assigning a new list reloads the pager. Selection is tracked by
-    /// tab ID, so reordering keeps the selected page; if the selected
-    /// tab disappears from the list, selection falls back to the page at
-    /// the current position (or `nil` when the list is empty).
+    /// tab ID, so reordering keeps the selected page. If the selected
+    /// tab is not in the list — whether it has not arrived yet or was
+    /// removed — the selection is kept pending until a tab with that ID
+    /// appears or a new selection is written.
     public var tabs: [PageTab]
 
     /// Fractional scroll position, in page units.
@@ -38,10 +39,13 @@ public final class PagerState {
     /// The ID of the selected page.
     ///
     /// Write an ID to select that page; the pager scrolls to it. The ID
-    /// may reference a tab that is not in `tabs` yet — the selection is
-    /// kept and applied when such a tab arrives, which makes restoring a
-    /// saved selection straightforward. When the user swipes to another
-    /// page, the pager writes the settled page's ID back here.
+    /// may reference a tab that is not in `tabs` — the selection is kept
+    /// pending and applied when such a tab arrives, which makes
+    /// restoring a saved selection straightforward. The same applies
+    /// when the selected tab is removed: the selection stays pending
+    /// until the tab returns or a new selection is written. When the
+    /// user swipes to another page, the pager writes the settled page's
+    /// ID back here, replacing any pending selection.
     ///
     /// Plain assignment animates the scroll. Use
     /// ``selectTab(id:animated:)`` to choose. Writing a new selection
