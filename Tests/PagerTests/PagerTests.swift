@@ -248,9 +248,11 @@ struct PagerTests {
     func pendingSelectionAppliesWhenTabArrives() async {
         let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
         let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
-        // Restoring a saved selection before its tab exists: the ID is
-        // kept in the model as a pending selection.
-        let state = PagerState(tabs: [first], selectedTabID: "second")
+        // Restoring a saved selection before its tab exists: assign it
+        // after init, before the controller's view loads; the ID is kept
+        // in the model as a pending selection.
+        let state = PagerState(tabs: [first])
+        state.selectedTabID = "second"
         let pager = PageTabBarController(pagerState: state)
         #expect(state.selectedTabID == "second")
         #expect(state.selectedTab == nil)

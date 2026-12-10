@@ -62,9 +62,9 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// Creates a pager projecting from an existing model.
     ///
     /// Use this when the model is created outside the controller, for
-    /// example to hand the same `PagerState` to a `PageTabBar` first, or
-    /// to restore a saved selection through
-    /// `PagerState(tabs:selectedTabID:)`.
+    /// example to hand the same `PagerState` to a `PageTabBar` first.
+    /// A selection assigned to the model before the view loads is
+    /// applied when the view appears.
     public init(pagerState: PagerState) {
         self.pagerState = pagerState
         self.lastAppliedTabs = pagerState.tabs

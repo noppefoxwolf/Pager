@@ -60,23 +60,16 @@ public final class PagerState {
     @ObservationIgnored
     var nextSelectionAnimated = true
 
-    public init(
-        tabs: [PageTab] = [],
-        position: Double = 0,
-        selectedTabID: PageTab.ID? = nil
-    ) {
+    /// Creates a model with the given tabs, settled on the first page.
+    ///
+    /// To restore a saved selection, assign ``selectedTabID`` (or call
+    /// ``selectTab(id:animated:)``) after initialization; it may be
+    /// assigned before the controller's view loads, and may reference a
+    /// tab that is not in `tabs` yet.
+    public init(tabs: [PageTab] = []) {
         self.tabs = tabs
-        let clampedPosition = min(
-            max(0, position),
-            Double(max(0, tabs.count - 1))
-        )
-        self.position = clampedPosition
-        if let selectedTabID {
-            self.selectedTabID = selectedTabID
-        } else {
-            let index = Int(clampedPosition.rounded())
-            self.selectedTabID = tabs.indices.contains(index) ? tabs[index].id : nil
-        }
+        self.position = 0
+        self.selectedTabID = tabs.first?.id
     }
 
     /// The selected tab, if it is currently in `tabs`.
