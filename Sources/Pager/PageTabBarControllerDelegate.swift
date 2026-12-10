@@ -11,17 +11,18 @@ import UIKit
 ///   when a transition toward a different page actually begins: an
 ///   animated scroll driven by a selection write (including tab-bar
 ///   taps), or the end of a user drag whose target page differs from
-///   the settled page. It is not called for mere cell display or
+///   the selected page. It is not called for mere cell display or
 ///   prefetching, not repeatedly during one transition, and not for
 ///   non-animated selection application (appearance restore or
 ///   tab-list re-centering).
 /// - ``pageTabBarController(_:didFinishTransitionTo:)`` is called
-///   once when the pager settles on a page different from the
-///   previously settled page: swipe settle, animated scroll end, or
-///   non-animated selection application that changes the settled
-///   page. It is not called from `reloadData()` or tab-list changes
-///   that leave the settled page unchanged, and a swipe that returns
-///   to the already-settled page does not call it.
+///   once when settling changes the selection in the model: a swipe
+///   that settles on a page different from the one `selectedTabID`
+///   held before the settle write-back. It is not called from
+///   `reloadData()` or tab-list changes, a swipe that returns to the
+///   already-selected page does not call it, and neither does
+///   settling on a selection the consumer already wrote into the
+///   model — observing `PagerState` is how that change is received.
 public protocol PageTabBarControllerDelegate: AnyObject {
     /// Called once when a transition toward a different page begins.
     ///
@@ -33,8 +34,7 @@ public protocol PageTabBarControllerDelegate: AnyObject {
         willTransitionTo pendingTabs: [PageTab]
     )
 
-    /// Called once when the pager settles on a page different from
-    /// the previously settled page.
+    /// Called once when settling changes the selection in the model.
     @MainActor
     func pageTabBarController(
         _ pageTabBarController: PageTabBarController,

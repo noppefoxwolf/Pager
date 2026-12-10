@@ -174,12 +174,13 @@ a swipe.
 transitions; selection and visibility themselves are observed on
 `PagerState`. `willTransitionTo` is called once when a transition
 toward a different page begins (an animated selection scroll, or the
-end of a user drag whose target page differs from the settled page) —
+end of a user drag whose target page differs from the selected page) —
 not for cell display or prefetching. `didFinishTransitionTo` is
-called once when the pager settles on a page different from the
-previously settled page — not from `reloadData()` or tab-list changes
-that leave the settled page unchanged, and not when a swipe returns
-to the already-settled page.
+called once when settling changes the selection in the model (a swipe
+to a different page) — not from `reloadData()` or tab-list changes,
+not when a swipe returns to the already-selected page, and not when
+settling on a selection already written into the model, which is
+received by observing `PagerState` instead.
 
 ## Key types
 - `PageTabBarController`: horizontally paged collection view controller exposing `tabs` (forwarded to the model), `pagerState`, `tabContentInsets`, and `reloadData()`. It observes the model and projects it; transition callbacks remain on `PageTabBarControllerDelegate`.

@@ -100,11 +100,6 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         // without animation; re-evaluating is a no-op when the selected
         // page is already centered.
         applyState(animated: false)
-        // The initially centered page is the settled page, even
-        // though no transition finished to get there.
-        if lastSettledTabID == nil {
-            lastSettledTabID = currentTab?.id
-        }
     }
 
     open override func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -115,12 +110,6 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// `pagerState.tabs` whenever state is applied. Not a second source
     /// of truth: the model owns the tab list.
     private var tabsByID: [PageTab.ID: PageTab] = [:]
-
-    /// The page the pager last settled on, used only to give the
-    /// delegate callbacks their documented semantics: a transition
-    /// is reported when the settled page actually changes, once.
-    /// The selection truth itself lives in ``pagerState``.
-    private var lastSettledTabID: PageTab.ID?
 
     lazy var cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, PageTab.ID>(
         handler: { [unowned self] cell, indexPath, item in
@@ -234,7 +223,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         let target = Double(index)
         guard abs(pagerState.position - target) > 0.001 else { return }
 
-        if animated, selectedTabID != lastSettledTabID {
+        if animated {
+            // The guard above ensures the selected page is not already
+            // centered, so this scroll is a transition to a different
+            // page.
             delegate?.pageTabBarController(self, willTransitionTo: [tabs[index]])
         }
         collectionView.layoutIfNeeded()
@@ -322,7 +314,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         )
         guard tabs.indices.contains(index) else { return }
         let targetTab = tabs[index]
-        if targetTab.id != lastSettledTabID {
+        if targetTab.id != pagerState.selectedTabID {
             delegate?.pageTabBarController(self, willTransitionTo: [targetTab])
         }
     }
@@ -337,11 +329,18 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     }
 
     /// Settles on the centered page: writes the selection back into
-    /// the model and, if the settled page changed, notifies the
+    /// the model and, if that changes the selection, notifies the
     /// delegate once.
+    ///
+    /// The previously settled page is the selection the model held
+    /// before this write-back, so no separate tracking state is
+    /// needed. A selection the consumer already wrote into the model
+    /// settles without a callback — observing the model is how that
+    /// change is received.
     func finishTransition(settledTab: PageTab? = nil) {
         setCurrentContentScrollView()
         let settledTab = settledTab ?? currentTab
+        let previousSelectedTabID = pagerState.selectedTabID
         if let settledTab,
             let index = tabs.firstIndex(where: { $0.id == settledTab.id })
         {
@@ -351,8 +350,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             pagerState.position = Double(index)
             pagerState.selectedTabID = settledTab.id
         }
-        if settledTab?.id != lastSettledTabID {
-            lastSettledTabID = settledTab?.id
+        if settledTab?.id != previousSelectedTabID {
             delegate?.pageTabBarController(self, didFinishTransitionTo: settledTab)
         }
     }

@@ -380,7 +380,12 @@ struct PagerTests {
         pager.collectionView.contentOffset.x = pageWidth * 2
         pager.scrollViewDidEndScrollingAnimation(pager.collectionView)
         #expect(state.position == 2)
-        #expect(delegate.finishedTabIDs.last == "page-2")
+        // The selection was already written into the model, so
+        // settling on it does not report a finish; observing the
+        // model is how that change is received. The transition start
+        // is still reported.
+        #expect(delegate.pendingTabIDs == ["page-2"])
+        #expect(delegate.finishedTabIDs.isEmpty)
         #expect(state.visibleTabIDs.contains("page-2"))
 
         // A user swipe settling on another page writes the selection
@@ -389,7 +394,7 @@ struct PagerTests {
         pager.collectionView.contentOffset.x = width
         pager.scrollViewDidEndDecelerating(pager.collectionView)
         #expect(state.selectedTabID == "page-1")
-        #expect(delegate.finishedTabIDs.last == "page-1")
+        #expect(delegate.finishedTabIDs == ["page-1"])
     }
 
 
