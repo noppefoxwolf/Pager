@@ -8,7 +8,7 @@ UIKit pager view controller with a scroll-synced tab bar and indicator, built on
 - Host any `UIViewController` per tab via `PageTab` providers; works inside navigation or tab stacks.
 - Scroll-synced tab bar whose indicator width follows the current label; optional selection haptics.
 - Shared tab bar state through `PageTabBarController.tabBarState`, including tab titles and transition progress.
-- SSOT-friendly: stable page IDs, bindable `selectedTabID`, observable `visibleTabIDs`, title providers that project consumer state, and a Pager-owned view controller cache with prefetch/eviction policies.
+- UIKit-idiomatic imperative API: stable page IDs, `selectTab(id:animated:)`, delegate callbacks for selection and page visibility, title providers pulled on `reloadTitles()`, and a Pager-owned view controller cache with prefetch/eviction policies.
 - Safe rotation/resizing: keeps the current tab and indicator aligned on size changes.
 - Customizable content insets per tab (`tabContentInsets`) for floating headers / safe areas.
 - Targets iOS 18+ and visionOS 2+ (Swift tools 6.4).
@@ -139,49 +139,79 @@ let pageTabBar = PageTabBar(state: tabBarState) { tab, proxy in
 }
 ```
 
-## SSOT-style usage
+## Driving Pager from consumer state
 
-When the consumer owns the page state (for example an `@Observable` pages model) and Pager should only project it:
+Pager is a UIKit component: the consumer owns the page state, drives Pager
+imperatively, and receives user actions through the delegate. There is no
+reactive binding to keep in sync.
 
 ```swift
-@Observable final class PageState {
-    let id = UUID()
-    var displayTitle: String
-    var isStreamingEnabled: Bool
-    // ...
-}
+final class PagesViewController: PageTabBarController {
+    // Consumer-owned state (the single source of truth) lives here or in a
+    // model object; Pager only displays it.
+    var pages: [Page] = [] {
+        didSet { reloadTabs() }
+    }
 
-let tabs = pages.map { page in
-    PageTab(
-        id: page.id.uuidString,
-        titleProvider: { page.displayTitle }   // no title copy inside Pager
-    ) { _ in
-        TimelineViewController(pageState: page)
+    func reloadTabs() {
+        tabs = pages.map { page in
+            PageTab(
+                id: page.id,
+                titleProvider: { page.displayTitle }
+            ) { _ in
+                PageViewController(page: page)
+            }
+        }
+    }
+
+    func restoreSelection(savedPageID: String) {
+        // Selection is tracked by ID across reorders. Selecting an ID that
+        // is not in `tabs` yet is kept as pending and applied when the tab
+        // arrives.
+        selectTab(id: savedPageID, animated: false)
+    }
+
+    func pageTitlesDidChange() {
+        reloadTitles()   // pull titles from providers, like reloadData()
     }
 }
-pager.tabs = tabs
 
-// Selection is tracked by ID across reorders. Restore a saved selection:
-pager.selectedTabID = savedPageID   // scrolls to that page
-// Observe pager.tabBarState.selectedTabID / visibleTabIDs to reconcile
-// per-page effects such as streaming:
-let streamingPages = pager.tabBarState.visibleTabIDs
+extension PagesViewController: PageTabBarControllerDelegate {
+    // User-driven selection (swipe / tab tap). Programmatic
+    // selectTab(id:animated:) does not call this, matching
+    // UICollectionView.selectItem(at:animated:scrollPosition:).
+    func pageTabBarController(_ controller: PageTabBarController, didSelect tab: PageTab) {
+        selectedPageID = tab.id   // write back into consumer state
+    }
+
+    // Page visibility, including both pages during a swipe.
+    func pageTabBarController(_ controller: PageTabBarController, didShow tab: PageTab) {
+        setPageVisible(true, id: tab.id)
+    }
+
+    func pageTabBarController(_ controller: PageTabBarController, didHide tab: PageTab) {
+        setPageVisible(false, id: tab.id)
+    }
+}
 
 // Pager owns the loaded view controller cache; no side table needed:
-let loaded = pager.viewController(forID: page.id.uuidString)
+let loaded = pager.viewController(forID: page.id)
 pager.prefetchDistance = 1          // load neighbor pages on settle
 pager.evictionDistance = 2          // release far-away pages on settle
 ```
 
-Delegate callbacks `pageTabBarController(_:didShow:)` / `didHide` report cell visibility, including both pages during a swipe. `selectedTabID` changes once a transition settles; use `tabBarState.position` for fractional swipe progress.
+`selectedTabID` / `selectedTab` are read-only snapshots of the settled
+selection; `tabBarState.position` gives fractional swipe progress, and
+`tabBarState.visibleTabIDs` is a plain snapshot of the currently visible
+pages.
 
 ## Key types
-- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `tabBarState`, `tabContentInsets`, `selectedTabID`, `selectTab(id:animated:)`, `viewController(forID:)`, cache policies (`prefetchDistance` / `evictionDistance`), and `reloadData()`.
-- `PageTab`: tab descriptor containing `title` (or a `titleProvider` projecting consumer state), stable `id`, and a `viewControllerProvider`.
+- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `tabBarState`, `tabContentInsets`, read-only `selectedTabID` / `selectedTab`, `selectTab(id:animated:)`, `reloadTitles()`, `viewController(forID:)`, cache policies (`prefetchDistance` / `evictionDistance`), and `reloadData()`. Selection and visibility changes are reported through `PageTabBarControllerDelegate`.
+- `PageTab`: tab descriptor containing `title` (or a `titleProvider` pulled on `reloadTitle()`), stable `id`, and a `viewControllerProvider`.
 - `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.tabBarState`.
 - `PageTabBarProxy`: proxy passed to `tabItem` builders for selecting tabs and reading selection progress.
 - `PageTabLabel`: default styled text label for `PageTabBar` items.
-- `PageTabBarState`: shared observable state used by `PageTabBarController` and `PageTabBar`, including bindable `selectedTabID` and observable `visibleTabIDs`.
+- `PageTabBarState`: shared state used by `PageTabBarController` and the SwiftUI `PageTabBar` (tabs and scroll position), plus read-only `selectedTabID` / `visibleTabIDs` snapshots maintained by the controller.
 
 ## Examples
 Open `Example/Example.xcodeproj` to try the interactive sample (dynamic tab add/remove, table/collection content). The preview GIF in `.github/sample.gif` was captured from this example.

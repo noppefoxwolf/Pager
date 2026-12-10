@@ -78,6 +78,15 @@ open class PageTabBarController: WorkaroundCollectionViewController {
                 )
             }
             tabBarState.visibleTabIDs.formIntersection(Set(tabs.map(\.id)))
+            if let pendingSelectedTabID,
+                tabs.contains(where: { $0.id == pendingSelectedTabID })
+            {
+                // A selection requested before its tab arrived (for example
+                // restoring a saved selection) is applied now.
+                self.pendingSelectedTabID = nil
+                tabBarState.syncSelectedTabID(pendingSelectedTabID)
+                needsScrollToSelection = true
+            }
             reloadData()
             applyCachePolicy()
             if needsScrollToSelection, isViewLoaded,
@@ -131,15 +140,6 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         tabBarState.onSelect = { [weak self] index in
             self?.selectTab(at: index)
         }
-        tabBarState.onSelectID = { [weak self] id in
-            guard let self else { return }
-            if tabs.contains(where: { $0.id == id }) {
-                selectTab(id: id, animated: true)
-            } else {
-                // Pending selection: applied when the tabs arrive.
-                needsScrollToSelection = true
-            }
-        }
         if let selectedTabID = tabBarState.selectedTabID,
             let index = tabs.firstIndex(where: { $0.id == selectedTabID }),
             index != 0
@@ -173,6 +173,13 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 
     private var tabsByID: [PageTab.ID: PageTab] = [:]
     private var needsScrollToSelection = false
+    /// Selection requested via `selectTab(id:animated:)` for a tab that is
+    /// not in `tabs` yet; applied when the tab arrives.
+    private var pendingSelectedTabID: PageTab.ID?
+    /// Whether the in-flight animated scroll should report `didSelect`
+    /// when it settles. Programmatic selection does not, matching
+    /// `UICollectionView.selectItem(at:animated:scrollPosition:)`.
+    private var pendingSelectionNotification = false
 
     lazy var cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, PageTab.ID>(
         handler: { [unowned self] cell, indexPath, item in
@@ -221,26 +228,38 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         return tabsByID[selectedTabID]
     }
 
-    /// The ID of the settled (selected) page. Assigning scrolls to that page.
-    /// See `PageTabBarState.selectedTabID`.
+    /// The ID of the settled (selected) page. Read-only; select pages with
+    /// `selectTab(id:animated:)` and receive changes through the delegate.
     public var selectedTabID: PageTab.ID? {
-        get { tabBarState.selectedTabID }
-        set { tabBarState.selectedTabID = newValue }
+        tabBarState.selectedTabID
     }
 
     /// Scrolls to the page with the given ID and selects it.
     ///
-    /// Unknown IDs are ignored. When the view is not loaded yet, the
-    /// selection is recorded and applied when the view appears.
+    /// If no tab has the given ID yet, the selection is kept as pending
+    /// and applied when such a tab is added to `tabs`, which makes
+    /// restoring a saved selection straightforward. When the view is not
+    /// loaded yet, the selection is recorded and applied when the view
+    /// appears.
     @MainActor
     public func selectTab(id: PageTab.ID, animated: Bool = true) {
-        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
-        tabBarState.syncSelectedTabID(id)
+        selectTab(id: id, animated: animated, userDriven: false)
+    }
+
+    @MainActor
+    func selectTab(id: PageTab.ID, animated: Bool, userDriven: Bool) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else {
+            pendingSelectedTabID = id
+            return
+        }
+        pendingSelectedTabID = nil
         guard isViewLoaded else {
+            tabBarState.syncSelectedTabID(id)
             tabBarState.position = Double(index)
             needsScrollToSelection = index != 0
             return
         }
+        pendingSelectionNotification = userDriven
         collectionView.scrollToItem(
             at: IndexPath(row: index, section: 0),
             at: .centeredHorizontally,
@@ -248,7 +267,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         )
         if !animated {
             tabBarState.position = Double(index)
-            finishTransition(settledTab: tabs[index])
+            finishTransition(
+                settledTab: tabs[index],
+                notifySelectionChange: userDriven
+            )
         }
     }
 
@@ -266,6 +288,18 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     @MainActor
     public func evictViewController(forID id: PageTab.ID) {
         tabsByID[id]?.unloadViewController()
+    }
+
+    /// Reloads every tab's title from its `titleProvider`, if any.
+    ///
+    /// Call this after the consumer state behind the providers changes,
+    /// in the style of `UITableView.reloadData()`. Tabs with a fixed
+    /// title are unaffected.
+    @MainActor
+    public func reloadTitles() {
+        for tab in tabs {
+            tab.reloadTitle()
+        }
     }
 
     func update(_ percentComplete: Double) {
@@ -319,11 +353,12 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     }
 
     open override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        finishTransition()
+        finishTransition(notifySelectionChange: pendingSelectionNotification)
+        pendingSelectionNotification = false
     }
 
     open override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        finishTransition()
+        finishTransition(notifySelectionChange: true)
     }
 
     open override func scrollViewDidEndDragging(
@@ -331,19 +366,28 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         willDecelerate decelerate: Bool
     ) {
         if !decelerate {
-            finishTransition()
+            finishTransition(notifySelectionChange: true)
         }
     }
 
     /// Settles on the currently centered page: syncs selection by ID,
     /// notifies the delegate, and applies the cache policy.
-    func finishTransition(settledTab: PageTab? = nil) {
+    func finishTransition(
+        settledTab: PageTab? = nil,
+        notifySelectionChange: Bool = false
+    ) {
         setCurrentContentScrollView()
         let settledTab = settledTab ?? currentTab
+        let previousSelectedTabID = tabBarState.selectedTabID
         if let settledTab {
             tabBarState.syncSelectedTabID(settledTab.id)
         }
         delegate?.pageTabBarController(self, didFinishTransitionTo: settledTab)
+        if notifySelectionChange, let settledTab,
+            settledTab.id != previousSelectedTabID
+        {
+            delegate?.pageTabBarController(self, didSelect: settledTab)
+        }
         applyCachePolicy()
     }
 
@@ -404,7 +448,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 private extension PageTabBarController {
     func selectTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
-        selectTab(id: tabs[index].id, animated: true)
+        selectTab(id: tabs[index].id, animated: true, userDriven: true)
     }
 }
 

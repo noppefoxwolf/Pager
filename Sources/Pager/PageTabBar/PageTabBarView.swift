@@ -9,41 +9,29 @@ public final class PageTabBarState {
     public var position: Double = 0
     public var onSelect: ((Int) -> Void)?
 
-    /// The ID of the settled (selected) page.
-    ///
-    /// Two-way bindable: swiping or tapping updates it once the transition
-    /// settles, and assigning a new ID scrolls the pager to that page.
-    /// Assigning an ID that is not in `tabs` yet is kept as a pending
-    /// selection and applied when the tabs arrive, which makes restoring a
-    /// saved selection straightforward. During a swipe, use `position` for
-    /// the fractional progress; `selectedTabID` only changes on settle.
-    public var selectedTabID: PageTab.ID? {
-        didSet {
-            guard !isSyncingSelection, selectedTabID != oldValue else { return }
-            guard let selectedTabID else { return }
-            onSelectID?(selectedTabID)
-        }
-    }
+    /// The ID of the settled (selected) page, maintained by
+    /// `PageTabBarController`. Read-only: select pages imperatively with
+    /// `PageTabBarController.selectTab(id:animated:)` and receive changes
+    /// through the controller's delegate
+    /// (`pageTabBarController(_:didSelect:)`). During a swipe, use
+    /// `position` for the fractional progress; `selectedTabID` only
+    /// changes on settle.
+    @ObservationIgnored
+    public internal(set) var selectedTabID: PageTab.ID?
 
     /// IDs of pages whose cells are currently visible, including both pages
-    /// during a swipe transition. Maintained by `PageTabBarController`;
-    /// observe it to reconcile per-page effects such as streaming.
+    /// during a swipe transition. Maintained by `PageTabBarController` as
+    /// a plain snapshot; use the delegate's `didShow` / `didHide` callbacks
+    /// to react to visibility changes.
+    @ObservationIgnored
     public internal(set) var visibleTabIDs: Set<PageTab.ID> = []
-
-    @ObservationIgnored
-    var onSelectID: ((PageTab.ID) -> Void)?
-
-    @ObservationIgnored
-    private var isSyncingSelection = false
 
     public init() {}
 
-    /// Updates `selectedTabID` without triggering a scroll. Used by the
-    /// controller when the pager itself settles on a page.
+    /// Updates `selectedTabID`. Used by the controller when the pager
+    /// settles on a page.
     func syncSelectedTabID(_ id: PageTab.ID?) {
-        isSyncingSelection = true
         selectedTabID = id
-        isSyncingSelection = false
     }
 }
 

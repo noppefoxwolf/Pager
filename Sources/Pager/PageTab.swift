@@ -13,21 +13,31 @@ public final class PageTab: Identifiable {
 
     /// The tab title.
     ///
-    /// When the tab was created with a `titleProvider`, the title is read from
-    /// the provider on every access, so the consumer's own state stays the
-    /// single source of truth and Pager holds no copy. If the provider reads
-    /// an `@Observable` model, views and `withObservationTracking` callers
-    /// that read `title` are invalidated when that model changes.
+    /// When the tab was created with a `titleProvider`, this is the value
+    /// most recently pulled from the provider: once at creation, and again
+    /// whenever `reloadTitle()` (or the controller's `reloadTitles()`) is
+    /// called, in the style of `UITableView.reloadData()`. The consumer's
+    /// state stays the source of truth; Pager only holds the displayed
+    /// snapshot.
     ///
     /// Assigning a title replaces the provider with a fixed value.
     public var title: String {
         get {
-            titleProvider?() ?? storedTitle
+            storedTitle
         }
         set {
             titleProvider = nil
             storedTitle = newValue
         }
+    }
+
+    /// Pulls the current title from the `titleProvider`, if any.
+    ///
+    /// Call this after the consumer state behind the provider changes.
+    /// `PageTabBarController.reloadTitles()` reloads every tab at once.
+    public func reloadTitle() {
+        guard let titleProvider else { return }
+        storedTitle = titleProvider()
     }
 
     @ObservationIgnored
@@ -75,12 +85,12 @@ public final class PageTab: Identifiable {
 
     /// Creates a tab whose title is provided by the consumer's state.
     ///
-    /// Use this when the consumer owns the page state (for example an
-    /// `@Observable` page model) and Pager should only project it:
+    /// The provider is read once here and again on `reloadTitle()` /
+    /// `PageTabBarController.reloadTitles()`, like a data source:
     ///
     /// ```swift
-    /// PageTab(id: page.id.uuidString, titleProvider: { page.displayTitle }) { _ in
-    ///     TimelineViewController(pageState: page)
+    /// PageTab(id: page.id, titleProvider: { page.displayTitle }) { _ in
+    ///     PageViewController(page: page)
     /// }
     /// ```
     public init(
@@ -88,7 +98,7 @@ public final class PageTab: Identifiable {
         titleProvider: @MainActor @Sendable @escaping () -> String,
         viewControllerProvider: @MainActor @Sendable @escaping (PageTab) -> UIViewController
     ) {
-        self.storedTitle = ""
+        self.storedTitle = titleProvider()
         self.titleProvider = titleProvider
         self.id = id
         self.viewControllerProvider = viewControllerProvider

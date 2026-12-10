@@ -221,15 +221,17 @@ struct PagerTests {
         #expect(controller.reloadCount == 2)
     }
     @Test
-    func titleProviderProjectsConsumerState() async {
+    func titleProviderReloadsExplicitly() async {
         let model = TitleModel(title: "Home")
         let tab = PageTab(id: "home", titleProvider: { model.title }) { _ in
             UIViewController()
         }
         #expect(tab.title == "Home")
 
+        // The displayed title is a snapshot; it only changes on reload,
+        // in the style of UITableView.reloadData().
         model.title = "Renamed"
-        #expect(tab.title == "Renamed")
+        #expect(tab.title == "Home")
 
         await confirmation { titleChanged in
             withObservationTracking {
@@ -237,14 +239,30 @@ struct PagerTests {
             } onChange: {
                 titleChanged()
             }
-            model.title = "Again"
+            tab.reloadTitle()
         }
-        #expect(tab.title == "Again")
+        #expect(tab.title == "Renamed")
 
         // Assigning a title replaces the provider with a fixed value.
         tab.title = "Fixed"
         model.title = "Ignored"
+        tab.reloadTitle()
         #expect(tab.title == "Fixed")
+    }
+
+    @Test
+    func reloadTitlesReloadsEveryTab() {
+        let model = TitleModel(title: "Home")
+        let provided = PageTab(id: "home", titleProvider: { model.title }) { _ in
+            UIViewController()
+        }
+        let fixed = PageTab(title: "List", id: "list") { _ in UIViewController() }
+        let pager = PageTabBarController(tabs: [provided, fixed])
+
+        model.title = "Renamed"
+        pager.reloadTitles()
+        #expect(provided.title == "Renamed")
+        #expect(fixed.title == "List")
     }
 
     @Test
@@ -265,22 +283,20 @@ struct PagerTests {
     }
 
     @Test
-    func selectedTabIDBindingReportsAndSyncs() {
-        let state = PageTabBarState()
+    func pendingSelectionAppliesWhenTabArrives() {
         let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let pager = PageTabBarController(tabs: [first])
+        #expect(pager.selectedTabID == "first")
+
+        // Selecting a tab that does not exist yet is kept as pending,
+        // which makes restoring a saved selection straightforward.
+        pager.selectTab(id: "second", animated: false)
+        #expect(pager.selectedTabID == "first")
+
         let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
-        state.tabs = [first, second]
-
-        var selectedIDs: [PageTab.ID] = []
-        state.onSelectID = { selectedIDs.append($0) }
-
-        state.selectedTabID = "second"
-        #expect(selectedIDs == ["second"])
-
-        // Syncing from the pager must not request another scroll.
-        state.syncSelectedTabID("first")
-        #expect(state.selectedTabID == "first")
-        #expect(selectedIDs == ["second"])
+        pager.tabs = [first, second]
+        #expect(pager.selectedTabID == "second")
+        #expect(pager.selectedTab === second)
     }
 
     @Test
@@ -292,7 +308,7 @@ struct PagerTests {
         #expect(pager.selectedTabID == "first")
         #expect(pager.selectedTab === first)
 
-        pager.selectedTabID = "third"
+        pager.selectTab(id: "third", animated: false)
         #expect(pager.selectedTab === third)
 
         pager.tabs = [third, first, second]
@@ -356,12 +372,19 @@ struct PagerTests {
         #expect(delegate.shownTabIDs.contains("page-0"))
         #expect(pager.tabBarState.visibleTabIDs.contains("page-0"))
 
+        // Programmatic selection does not report didSelect, matching
+        // UICollectionView.selectItem(at:animated:scrollPosition:).
         pager.selectTab(id: "page-2", animated: false)
         #expect(pager.selectedTabID == "page-2")
         #expect(delegate.finishedTabIDs.last == "page-2")
+        #expect(delegate.selectedTabIDs.isEmpty)
 
-        pager.selectTab(id: "missing", animated: false)
-        #expect(pager.selectedTabID == "page-2")
+        // A user swipe settling on another page reports didSelect.
+        let width = pager.collectionView.bounds.width
+        pager.collectionView.contentOffset.x = width
+        pager.scrollViewDidEndDecelerating(pager.collectionView)
+        #expect(pager.selectedTabID == "page-1")
+        #expect(delegate.selectedTabIDs == ["page-1"])
     }
 
 }
@@ -396,7 +419,6 @@ private final class SafeAreaPageViewController: UIViewController {
 }
 
 @MainActor
-@Observable
 private final class TitleModel {
     var title: String
 
@@ -410,6 +432,7 @@ private final class RecordingPageTabBarControllerDelegate: PageTabBarControllerD
     var shownTabIDs: [PageTab.ID] = []
     var hiddenTabIDs: [PageTab.ID] = []
     var finishedTabIDs: [PageTab.ID?] = []
+    var selectedTabIDs: [PageTab.ID] = []
 
     func pageTabBarController(
         _ pageTabBarController: PageTabBarController,
@@ -421,6 +444,13 @@ private final class RecordingPageTabBarControllerDelegate: PageTabBarControllerD
         didFinishTransitionTo selectedTab: PageTab?
     ) {
         finishedTabIDs.append(selectedTab?.id)
+    }
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        didSelect tab: PageTab
+    ) {
+        selectedTabIDs.append(tab.id)
     }
 
     func pageTabBarController(
