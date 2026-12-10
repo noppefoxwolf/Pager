@@ -3,7 +3,12 @@ import ViewControllerContentConfiguration
 import os
 
 open class PageTabBarController: WorkaroundCollectionViewController {
-    public let tabBarState: PageTabBarState
+    /// The neutral model that owns the tab list and scroll position.
+    ///
+    /// The controller and `PageTabBar` both project from this model; it is
+    /// the single source of truth for `tabs`.
+    public let pagerState: PagerState
+
 
     lazy var dataSource = UICollectionViewDiffableDataSource<Section, PageTab.ID>(
         collectionView: collectionView,
@@ -28,43 +33,51 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         category: #file
     )
 
-    public var tabs: [PageTab] = [] {
-        didSet {
-            guard !tabs.elementsEqual(oldValue, by: ===) else { return }
-            tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
-            tabBarState.tabs = tabs
-            tabBarState.position = min(
-                tabBarState.position,
-                Double(max(0, tabs.count - 1))
+    /// The tabs shown by the pager, forwarded to ``pagerState``.
+    ///
+    /// Assigning a list with the same tab instances in the same order is a
+    /// no-op. Otherwise the model is updated, the scroll position is clamped
+    /// to the new list, and the pager reloads its pages.
+    public var tabs: [PageTab] {
+        get {
+            pagerState.tabs
+        }
+        set {
+            guard !newValue.elementsEqual(pagerState.tabs, by: ===) else { return }
+            tabsByID = Dictionary(uniqueKeysWithValues: newValue.map { ($0.id, $0) })
+            pagerState.tabs = newValue
+            pagerState.position = min(
+                pagerState.position,
+                Double(max(0, newValue.count - 1))
             )
             // Selection is tracked by ID: keep it across reorders and
             // replacements, and only fall back to the page at the current
             // position when the selected page disappeared.
-            if let selectedTabID = tabBarState.selectedTabID,
-                tabs.contains(where: { $0.id == selectedTabID })
+            if let selectedTabID = pagerState.selectedTabID,
+                newValue.contains(where: { $0.id == selectedTabID })
             {
                 // Keep the existing selection.
             } else {
                 let index = min(
-                    max(0, Int(tabBarState.position.rounded())),
+                    max(0, Int(pagerState.position.rounded())),
                     max(0, tabs.count - 1)
                 )
-                tabBarState.syncSelectedTabID(
-                    tabs.indices.contains(index) ? tabs[index].id : nil
+                pagerState.syncSelectedTabID(
+                    newValue.indices.contains(index) ? newValue[index].id : nil
                 )
             }
             if let pendingSelectedTabID,
-                tabs.contains(where: { $0.id == pendingSelectedTabID })
+                newValue.contains(where: { $0.id == pendingSelectedTabID })
             {
                 // A selection requested before its tab arrived (for example
                 // restoring a saved selection) is applied now.
                 self.pendingSelectedTabID = nil
-                tabBarState.syncSelectedTabID(pendingSelectedTabID)
+                pagerState.syncSelectedTabID(pendingSelectedTabID)
                 needsScrollToSelection = true
             }
             reloadData()
             if needsScrollToSelection, isViewLoaded,
-                let selectedTabID = tabBarState.selectedTabID,
+                let selectedTabID = pagerState.selectedTabID,
                 let index = tabs.firstIndex(where: { $0.id == selectedTabID })
             {
                 needsScrollToSelection = false
@@ -74,21 +87,25 @@ open class PageTabBarController: WorkaroundCollectionViewController {
                     at: .centeredHorizontally,
                     animated: false
                 )
-                tabBarState.position = Double(index)
+                pagerState.position = Double(index)
                 finishTransition(settledTab: tabs[index])
             }
         }
     }
 
-    // TODO: setTabs
-
     public init(tabs: [PageTab] = []) {
-        let tabBarState = PageTabBarState()
-        tabBarState.tabs = tabs
-        tabBarState.syncSelectedTabID(tabs.first?.id)
-        self.tabBarState = tabBarState
-        self.tabs = tabs
-        self.tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        self.pagerState = PagerState(tabs: tabs)
+        super.init(collectionViewLayout: .paging())
+    }
+
+    /// Creates a pager projecting from an existing model.
+    ///
+    /// Use this when the model is created outside the controller, for
+    /// example to hand the same `PagerState` to a `PageTabBar` first. The
+    /// controller installs its selection handler on the model when its view
+    /// loads.
+    public init(pagerState: PagerState) {
+        self.pagerState = pagerState
         super.init(collectionViewLayout: .paging())
     }
 
@@ -111,10 +128,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     open override func viewDidLoad() {
         super.viewDidLoad()
 
-        tabBarState.onSelect = { [weak self] index in
+        pagerState.onSelect = { [weak self] index in
             self?.selectTab(at: index)
         }
-        if let selectedTabID = tabBarState.selectedTabID,
+        if let selectedTabID = pagerState.selectedTabID,
             let index = tabs.firstIndex(where: { $0.id == selectedTabID }),
             index != 0
         {
@@ -126,7 +143,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         super.viewIsAppearing(animated)
         reloadData()
         if needsScrollToSelection,
-            let selectedTabID = tabBarState.selectedTabID,
+            let selectedTabID = pagerState.selectedTabID,
             let index = tabs.firstIndex(where: { $0.id == selectedTabID })
         {
             needsScrollToSelection = false
@@ -136,7 +153,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
                 at: .centeredHorizontally,
                 animated: false
             )
-            tabBarState.position = Double(index)
+            pagerState.position = Double(index)
             finishTransition(settledTab: tabs[index])
         }
     }
@@ -198,14 +215,14 @@ open class PageTabBarController: WorkaroundCollectionViewController {
 
     /// The settled (selected) tab, tracked by ID across reorders.
     public var selectedTab: PageTab? {
-        guard let selectedTabID = tabBarState.selectedTabID else { return nil }
-        return tabsByID[selectedTabID]
+        guard let selectedTabID = pagerState.selectedTabID else { return nil }
+        return tabs.first(where: { $0.id == selectedTabID })
     }
 
     /// The ID of the settled (selected) page. Read-only; select pages with
     /// `selectTab(id:animated:)` and receive changes through the delegate.
     public var selectedTabID: PageTab.ID? {
-        tabBarState.selectedTabID
+        pagerState.selectedTabID
     }
 
     /// Scrolls to the page with the given ID and selects it.
@@ -228,8 +245,8 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         }
         pendingSelectedTabID = nil
         guard isViewLoaded else {
-            tabBarState.syncSelectedTabID(id)
-            tabBarState.position = Double(index)
+            pagerState.syncSelectedTabID(id)
+            pagerState.position = Double(index)
             needsScrollToSelection = index != 0
             return
         }
@@ -240,7 +257,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
             animated: animated
         )
         if !animated {
-            tabBarState.position = Double(index)
+            pagerState.position = Double(index)
             finishTransition(
                 settledTab: tabs[index],
                 notifySelectionChange: userDriven
@@ -249,7 +266,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     }
 
     func update(_ percentComplete: Double) {
-        tabBarState.position = min(
+        pagerState.position = min(
             Double(max(0, tabs.count - 1)),
             max(0, percentComplete)
         )
@@ -324,9 +341,9 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     ) {
         setCurrentContentScrollView()
         let settledTab = settledTab ?? currentTab
-        let previousSelectedTabID = tabBarState.selectedTabID
+        let previousSelectedTabID = pagerState.selectedTabID
         if let settledTab {
-            tabBarState.syncSelectedTabID(settledTab.id)
+            pagerState.syncSelectedTabID(settledTab.id)
         }
         delegate?.pageTabBarController(self, didFinishTransitionTo: settledTab)
         if notifySelectionChange, let settledTab,
