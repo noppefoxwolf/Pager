@@ -9,11 +9,6 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     /// the single source of truth for `tabs`.
     public let pagerState: PagerState
 
-    /// Former name of ``pagerState``.
-    @available(*, deprecated, renamed: "pagerState")
-    public var tabBarState: PagerState {
-        pagerState
-    }
 
     lazy var dataSource = UICollectionViewDiffableDataSource<Section, PageTab.ID>(
         collectionView: collectionView,

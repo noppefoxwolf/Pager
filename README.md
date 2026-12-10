@@ -36,7 +36,7 @@ final class PagesViewController: PageTabBarController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let pageTabBar = PageTabBar(state: pagerState)
+        let pageTabBar = PageTabBar(pagerState: pagerState)
 
         tabs = [
             PageTab(title: "Home", id: "home") { tab in
@@ -74,7 +74,7 @@ final class PagesViewController: PageTabBarController {
 Pass SwiftUI content to `trailing` to add fixed items beside the scrolling tabs:
 
 ```swift
-let pageTabBar = PageTabBar(state: pagerState) {
+let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("Add", systemImage: "plus") {
         // Add a tab.
     }
@@ -82,12 +82,12 @@ let pageTabBar = PageTabBar(state: pagerState) {
 }
 ```
 
-The closure supports multiple views, including buttons and menus. The trailing content is placed using `safeAreaInset`. The scroll view extends beneath it, with a content inset that keeps the last tab accessible and a fade mask immediately before the trailing items. `PageTabBar(state:)` continues to show only the tabs.
+The closure supports multiple views, including buttons and menus. The trailing content is placed using `safeAreaInset`. The scroll view extends beneath it, with a content inset that keeps the last tab accessible and a fade mask immediately before the trailing items. `PageTabBar(pagerState:)` continues to show only the tabs.
 
 Use `leading` for content at the other edge, either on its own or together with `trailing`:
 
 ```swift
-let pageTabBar = PageTabBar(state: pagerState) {
+let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("First Tab", systemImage: "backward.end") {
         pagerState.onSelect?(0)
     }
@@ -99,7 +99,7 @@ let pageTabBar = PageTabBar(state: pagerState) {
     .labelStyle(.iconOnly)
 }
 
-let leadingOnly = PageTabBar(state: pagerState, leading: {
+let leadingOnly = PageTabBar(pagerState: pagerState, leading: {
     Text("Tabs")
 })
 ```
@@ -107,7 +107,7 @@ let leadingOnly = PageTabBar(state: pagerState, leading: {
 Both edges use safe area insets, with 10 points of horizontal padding applied directly to the supplied content by default. Pass `leadingPadding` and `trailingPadding` to customize each edge independently:
 
 ```swift
-let pageTabBar = PageTabBar(state: pagerState, leadingPadding: 16, trailingPadding: 8) {
+let pageTabBar = PageTabBar(pagerState: pagerState, leadingPadding: 16, trailingPadding: 8) {
     Text("Tabs")
 } trailing: {
     Button("Add", systemImage: "plus") {
@@ -120,7 +120,7 @@ let pageTabBar = PageTabBar(state: pagerState, leadingPadding: 16, trailingPaddi
 Pass `tabItem` to customize each tab view using `PageTabBarProxy` (for example, to show a long-press `Menu` while keeping tap-to-select):
 
 ```swift
-let pageTabBar = PageTabBar(state: pagerState) { tab, proxy in
+let pageTabBar = PageTabBar(pagerState: pagerState) { tab, proxy in
     Menu {
         Button("Rename", systemImage: "pencil") {
             // Rename tab.
@@ -144,7 +144,7 @@ let pageTabBar = PageTabBar(state: pagerState) { tab, proxy in
 - `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.pagerState`.
 - `PageTabBarProxy`: proxy passed to `tabItem` builders for selecting tabs and reading selection progress.
 - `PageTabLabel`: default styled text label for `PageTabBar` items.
-- `PagerState`: neutral observable model owning the tab list and scroll position, shared by `PageTabBarController` and `PageTabBar`. (`PageTabBarState` remains as a deprecated typealias, and `PageTabBarController.tabBarState` as a deprecated alias of `pagerState`.)
+- `PagerState`: neutral observable model owning the tab list and scroll position, shared by `PageTabBarController` and `PageTabBar`.
 
 ## Examples
 Open `Example/Example.xcodeproj` to try the interactive sample (dynamic tab add/remove, table/collection content). The preview GIF in `.github/sample.gif` was captured from this example.

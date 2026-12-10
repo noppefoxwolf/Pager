@@ -5,31 +5,31 @@ import UIKit
 @MainActor
 public final class PageTabBar: ViewControllerContainerView {
 
-    public convenience init(state: PagerState) {
-        self.init(state: state) { EmptyView() }
+    public convenience init(pagerState: PagerState) {
+        self.init(pagerState: pagerState) { EmptyView() }
     }
 
     /// Creates a tab bar with fixed content at its trailing edge.
     /// Reserves safe-area space while the tabs scroll beneath the trailing content.
     public convenience init<Trailing: View>(
-        state: PagerState,
+        pagerState: PagerState,
         trailingPadding: CGFloat = 10,
         @ViewBuilder trailing: () -> Trailing
     ) {
-        self.init(state: state, trailingPadding: trailingPadding, leading: { EmptyView() }, trailing: trailing)
+        self.init(pagerState: pagerState, trailingPadding: trailingPadding, leading: { EmptyView() }, trailing: trailing)
     }
 
     /// Creates a tab bar with fixed content at either edge.
     /// Omit `trailing` to provide only leading content.
     public convenience init<Leading: View, Trailing: View>(
-        state: PagerState,
+        pagerState: PagerState,
         leadingPadding: CGFloat = 10,
         trailingPadding: CGFloat = 10,
         @ViewBuilder leading: () -> Leading = { EmptyView() },
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
         self.init(
-            state: state,
+            pagerState: pagerState,
             leadingPadding: leadingPadding,
             trailingPadding: trailingPadding,
             leading: leading,
@@ -41,11 +41,11 @@ public final class PageTabBar: ViewControllerContainerView {
 
     /// Creates a tab bar with a custom tab item view builder.
     public convenience init<TabItem: View>(
-        state: PagerState,
+        pagerState: PagerState,
         @ViewBuilder tabItem: @escaping @MainActor (PageTab, PageTabBarProxy) -> TabItem
     ) {
         self.init(
-            state: state,
+            pagerState: pagerState,
             leading: { EmptyView() },
             trailing: { EmptyView() },
             tabItem: tabItem
@@ -54,7 +54,7 @@ public final class PageTabBar: ViewControllerContainerView {
 
     /// Creates a tab bar with fixed edge content and a custom tab item view builder.
     public init<Leading: View, Trailing: View, TabItem: View>(
-        state: PagerState,
+        pagerState: PagerState,
         leadingPadding: CGFloat = 10,
         trailingPadding: CGFloat = 10,
         @ViewBuilder leading: () -> Leading = { EmptyView() },
@@ -68,7 +68,7 @@ public final class PageTabBar: ViewControllerContainerView {
                 leadingPadding: leadingPadding,
                 trailingPadding: trailingPadding,
                 tabItem: tabItem
-            ).environment(state),
+            ).environment(pagerState),
             ignoreSafeAreaPadding: .vertical
         )
         super.init(viewController: hostingController)

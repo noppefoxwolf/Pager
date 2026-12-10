@@ -191,7 +191,7 @@ struct PagerTests {
         #expect(proxy.selectionProgress(for: third) == 0)
         #expect(proxy.selectionProgress(for: missing) == 0)
 
-        let customTabBar = PageTabBar(state: state) { tab, proxy in
+        let customTabBar = PageTabBar(pagerState: state) { tab, proxy in
             Menu {
                 Button("Select") {
                     proxy.select(tab)

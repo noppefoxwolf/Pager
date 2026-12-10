@@ -43,9 +43,3 @@ public final class PagerState {
     }
 }
 
-/// Former name of ``PagerState``.
-///
-/// The state is not specific to the tab bar: it is the neutral model shared
-/// by the pager and the tab bar, so it was renamed to `PagerState`.
-@available(*, deprecated, renamed: "PagerState")
-public typealias PageTabBarState = PagerState
