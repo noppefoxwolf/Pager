@@ -175,17 +175,18 @@ struct PagerTests {
         state.tabs = [first, second, third]
         state.position = 0.25
 
-        var selectedIndices: [Int] = []
-        state.onSelect = { selectedIndices.append($0) }
-
         let proxy = PageTabBarProxy(state: state)
         proxy.select(second)
+        #expect(state.selectedTabID == "second")
         proxy.select(id: "third")
+        #expect(state.selectedTabID == "third")
         proxy.select(at: 0)
+        #expect(state.selectedTabID == "first")
+        // Selecting a tab that is not in the list is ignored by the proxy.
         proxy.select(missing)
         proxy.select(id: "missing")
+        #expect(state.selectedTabID == "first")
 
-        #expect(selectedIndices == [1, 2, 0])
         #expect(abs(proxy.selectionProgress(for: first) - 0.75) < 0.0001)
         #expect(abs(proxy.selectionProgress(for: second) - 0.25) < 0.0001)
         #expect(proxy.selectionProgress(for: third) == 0)
@@ -243,6 +244,150 @@ struct PagerTests {
         controller.tabs = [replacement, first]
         #expect(controller.reloadCount == 2)
     }
+    @Test
+    func pendingSelectionAppliesWhenTabArrives() async {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        // Restoring a saved selection before its tab exists: assign it
+        // after init, before the controller's view loads; the ID is kept
+        // in the model as a pending selection.
+        let state = PagerState(tabs: [first])
+        state.selectedTabID = "second"
+        let pager = PageTabBarController(pagerState: state)
+        #expect(state.selectedTabID == "second")
+        #expect(state.selectedTab == nil)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTabID == "second")
+
+        state.tabs = [first, second]
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTabID == "second")
+        #expect(state.selectedTab === second)
+        #expect(state.position == 1)
+    }
+
+    @Test
+    func selectionIsTrackedByIDAcrossReorderAndRemoval() async {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        let third = PageTab(title: "Third", id: "third") { _ in UIViewController() }
+        let pager = PageTabBarController(tabs: [first, second, third])
+        let state = pager.pagerState
+        #expect(state.selectedTabID == "first")
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+
+        state.selectTab(id: "third", animated: false)
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTab === third)
+        #expect(state.position == 2)
+
+        // Reordering keeps the selection and re-centers on it.
+        state.tabs = [third, first, second]
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTabID == "third")
+        #expect(state.position == 0)
+
+        // Removing the selected page leaves the selection pending: it
+        // is kept as-is, with no fallback, until the tab returns or a
+        // new selection is written.
+        state.tabs = [first, second]
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTabID == "third")
+        #expect(state.selectedTab == nil)
+
+        // When the tab returns, the pending selection applies again.
+        state.tabs = [first, second, third]
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTab === third)
+        #expect(state.position == 2)
+
+        // Removing it again and writing a new selection replaces the
+        // pending selection.
+        state.tabs = [first, second]
+        state.selectTab(id: "second", animated: false)
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTab === second)
+        #expect(state.position == 1)
+    }
+
+    @Test
+    func stateDrivenSelectionAndVisibility() async throws {
+        let tabs = (0..<3).map { index in
+            PageTab(title: "Page \(index)", id: "page-\(index)") { _ in
+                UIViewController()
+            }
+        }
+        let pager = PageTabBarController(tabs: tabs)
+        let state = pager.pagerState
+        let delegate = RecordingPageTabBarControllerDelegate()
+        pager.delegate = delegate
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+
+        #expect(state.visibleTabIDs.contains("page-0"))
+        #expect(state.selectedTabID == "page-0")
+
+        // Writing the selection into the model scrolls the pager.
+        state.selectTab(id: "page-2", animated: false)
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(state.selectedTabID == "page-2")
+        #expect(state.position == 2)
+        #expect(delegate.finishedTabIDs.last == "page-2")
+        #expect(state.visibleTabIDs.contains("page-2"))
+
+        // A user swipe settling on another page writes the selection
+        // back into the model.
+        let width = pager.collectionView.bounds.width
+        pager.collectionView.contentOffset.x = width
+        pager.scrollViewDidEndDecelerating(pager.collectionView)
+        #expect(state.selectedTabID == "page-1")
+        #expect(delegate.finishedTabIDs.last == "page-1")
+    }
+
 }
 
 @MainActor
@@ -271,5 +416,22 @@ private final class SafeAreaPageViewController: UIViewController {
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         scrollView.contentSize = CGSize(width: 800, height: 2000)
+    }
+}
+
+@MainActor
+private final class RecordingPageTabBarControllerDelegate: PageTabBarControllerDelegate {
+    var finishedTabIDs: [PageTab.ID?] = []
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        willTransitionTo pendingTabs: [PageTab]
+    ) {}
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        didFinishTransitionTo selectedTab: PageTab?
+    ) {
+        finishedTabIDs.append(selectedTab?.id)
     }
 }
