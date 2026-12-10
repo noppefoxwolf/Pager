@@ -8,7 +8,7 @@ final class PageTabBarViewController: Pager.PageTabBarController, Pager.PageTabB
     lazy var pageTabBar = PageTabBar(pagerState: pagerState) {
         Button("First Page", systemImage: "backward.end") { [weak self] in
             guard let self, let first = pagerState.tabs.first else { return }
-            pagerState.selectTab(id: first.id)
+            pagerState.selectedTabID = first.id
         }
         .labelStyle(.iconOnly)
     } trailing: { [weak self] in
