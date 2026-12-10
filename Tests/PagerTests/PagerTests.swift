@@ -243,6 +243,82 @@ struct PagerTests {
         controller.tabs = [replacement, first]
         #expect(controller.reloadCount == 2)
     }
+    @Test
+    func pendingSelectionAppliesWhenTabArrives() {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let pager = PageTabBarController(tabs: [first])
+        #expect(pager.selectedTabID == "first")
+
+        // Selecting a tab that does not exist yet is kept as pending,
+        // which makes restoring a saved selection straightforward.
+        pager.selectTab(id: "second", animated: false)
+        #expect(pager.selectedTabID == "first")
+
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        pager.tabs = [first, second]
+        #expect(pager.selectedTabID == "second")
+        #expect(pager.selectedTab === second)
+    }
+
+    @Test
+    func selectionIsTrackedByIDAcrossReorderAndRemoval() {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        let third = PageTab(title: "Third", id: "third") { _ in UIViewController() }
+        let pager = PageTabBarController(tabs: [first, second, third])
+        #expect(pager.selectedTabID == "first")
+        #expect(pager.selectedTab === first)
+
+        pager.selectTab(id: "third", animated: false)
+        #expect(pager.selectedTab === third)
+
+        pager.tabs = [third, first, second]
+        #expect(pager.selectedTabID == "third")
+        #expect(pager.selectedTab === third)
+
+        // Removing the selected page falls back to the page at the position.
+        pager.tabs = [first, second]
+        #expect(pager.selectedTabID != nil)
+        #expect(pager.selectedTabID != "third")
+    }
+
+    @Test
+    func selectTabByIDAndVisibilityEvents() async throws {
+        let tabs = (0..<3).map { index in
+            PageTab(title: "Page \(index)", id: "page-\(index)") { _ in
+                UIViewController()
+            }
+        }
+        let pager = PageTabBarController(tabs: tabs)
+        let delegate = RecordingPageTabBarControllerDelegate()
+        pager.delegate = delegate
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+
+        #expect(delegate.shownTabIDs.contains("page-0"))
+
+        // Programmatic selection does not report didSelect, matching
+        // UICollectionView.selectItem(at:animated:scrollPosition:).
+        pager.selectTab(id: "page-2", animated: false)
+        #expect(pager.selectedTabID == "page-2")
+        #expect(delegate.finishedTabIDs.last == "page-2")
+        #expect(delegate.selectedTabIDs.isEmpty)
+
+        // A user swipe settling on another page reports didSelect.
+        let width = pager.collectionView.bounds.width
+        pager.collectionView.contentOffset.x = width
+        pager.scrollViewDidEndDecelerating(pager.collectionView)
+        #expect(pager.selectedTabID == "page-1")
+        #expect(delegate.selectedTabIDs == ["page-1"])
+    }
+
 }
 
 @MainActor
@@ -271,5 +347,48 @@ private final class SafeAreaPageViewController: UIViewController {
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         scrollView.contentSize = CGSize(width: 800, height: 2000)
+    }
+}
+
+@MainActor
+
+@MainActor
+private final class RecordingPageTabBarControllerDelegate: PageTabBarControllerDelegate {
+    var shownTabIDs: [PageTab.ID] = []
+    var hiddenTabIDs: [PageTab.ID] = []
+    var finishedTabIDs: [PageTab.ID?] = []
+    var selectedTabIDs: [PageTab.ID] = []
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        willTransitionTo pendingTabs: [PageTab]
+    ) {}
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        didFinishTransitionTo selectedTab: PageTab?
+    ) {
+        finishedTabIDs.append(selectedTab?.id)
+    }
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        didSelect tab: PageTab
+    ) {
+        selectedTabIDs.append(tab.id)
+    }
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        didShow tab: PageTab
+    ) {
+        shownTabIDs.append(tab.id)
+    }
+
+    func pageTabBarController(
+        _ pageTabBarController: PageTabBarController,
+        didHide tab: PageTab
+    ) {
+        hiddenTabIDs.append(tab.id)
     }
 }

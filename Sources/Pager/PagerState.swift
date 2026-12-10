@@ -2,8 +2,8 @@ import Observation
 
 /// Neutral model that owns the pager's tab state.
 ///
-/// `PagerState` is the single source of truth for the tab list and the
-/// fractional scroll position. Neither `PageTabBarController` nor
+/// `PagerState` is the single source of truth for the tab list, the
+/// fractional scroll position, and the settled selection. Neither `PageTabBarController` nor
 /// `PageTabBar` owns this state; both project from the same model, so the
 /// tab list is stored exactly once.
 ///
@@ -25,6 +25,18 @@ public final class PagerState {
     /// its indicator and selection progress.
     public var position: Double
 
+    /// The ID of the settled (selected) page, maintained by
+    /// `PageTabBarController`.
+    ///
+    /// Read-only: select pages imperatively with
+    /// `PageTabBarController.selectTab(id:animated:)` and receive changes
+    /// through the controller's delegate
+    /// (`pageTabBarController(_:didSelect:)`). During a swipe, use
+    /// `position` for the fractional progress; `selectedTabID` only
+    /// changes on settle.
+    @ObservationIgnored
+    public internal(set) var selectedTabID: PageTab.ID?
+
     /// Selection request channel from the tab bar to the pager.
     ///
     /// `PageTabBarController` installs this handler when its view loads, and
@@ -36,10 +48,19 @@ public final class PagerState {
 
     public init(tabs: [PageTab] = [], position: Double = 0) {
         self.tabs = tabs
-        self.position = min(
+        let clampedPosition = min(
             max(0, position),
             Double(max(0, tabs.count - 1))
         )
+        self.position = clampedPosition
+        let index = Int(clampedPosition.rounded())
+        self.selectedTabID = tabs.indices.contains(index) ? tabs[index].id : nil
+    }
+
+    /// Updates `selectedTabID`. Used by the controller when the pager
+    /// settles on a page.
+    func syncSelectedTabID(_ id: PageTab.ID?) {
+        selectedTabID = id
     }
 }
 
