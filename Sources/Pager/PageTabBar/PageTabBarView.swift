@@ -9,7 +9,42 @@ public final class PageTabBarState {
     public var position: Double = 0
     public var onSelect: ((Int) -> Void)?
 
+    /// The ID of the settled (selected) page.
+    ///
+    /// Two-way bindable: swiping or tapping updates it once the transition
+    /// settles, and assigning a new ID scrolls the pager to that page.
+    /// Assigning an ID that is not in `tabs` yet is kept as a pending
+    /// selection and applied when the tabs arrive, which makes restoring a
+    /// saved selection straightforward. During a swipe, use `position` for
+    /// the fractional progress; `selectedTabID` only changes on settle.
+    public var selectedTabID: PageTab.ID? {
+        didSet {
+            guard !isSyncingSelection, selectedTabID != oldValue else { return }
+            guard let selectedTabID else { return }
+            onSelectID?(selectedTabID)
+        }
+    }
+
+    /// IDs of pages whose cells are currently visible, including both pages
+    /// during a swipe transition. Maintained by `PageTabBarController`;
+    /// observe it to reconcile per-page effects such as streaming.
+    public internal(set) var visibleTabIDs: Set<PageTab.ID> = []
+
+    @ObservationIgnored
+    var onSelectID: ((PageTab.ID) -> Void)?
+
+    @ObservationIgnored
+    private var isSyncingSelection = false
+
     public init() {}
+
+    /// Updates `selectedTabID` without triggering a scroll. Used by the
+    /// controller when the pager itself settles on a page.
+    func syncSelectedTabID(_ id: PageTab.ID?) {
+        isSyncingSelection = true
+        selectedTabID = id
+        isSyncingSelection = false
+    }
 }
 
 /// Proxy passed to custom tab item builders for selecting tabs and reading selection progress.

@@ -23,6 +23,30 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         }
     }
 
+    /// How many neighbor pages on each side of the selected page to load
+    /// (create their view controllers) when a transition settles.
+    ///
+    /// The default `0` preserves the previous behavior: a page's view
+    /// controller is created when its cell is first displayed. Loading does
+    /// not attach the view controller to the hierarchy or load its view.
+    public var prefetchDistance: Int = 0 {
+        didSet {
+            applyCachePolicy()
+        }
+    }
+
+    /// When set, cached view controllers farther than this distance from the
+    /// selected page are released on settle, except pages currently visible.
+    ///
+    /// The default `nil` never evicts, preserving the previous behavior.
+    /// Eviction only drops Pager's cache entry; see
+    /// `PageTab.unloadViewController()`.
+    public var evictionDistance: Int? = nil {
+        didSet {
+            applyCachePolicy()
+        }
+    }
+
     let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier!,
         category: #file
@@ -37,7 +61,39 @@ open class PageTabBarController: WorkaroundCollectionViewController {
                 tabBarState.position,
                 Double(max(0, tabs.count - 1))
             )
+            // Selection is tracked by ID: keep it across reorders and
+            // replacements, and only fall back to the page at the current
+            // position when the selected page disappeared.
+            if let selectedTabID = tabBarState.selectedTabID,
+                tabs.contains(where: { $0.id == selectedTabID })
+            {
+                // Keep the existing selection.
+            } else {
+                let index = min(
+                    max(0, Int(tabBarState.position.rounded())),
+                    max(0, tabs.count - 1)
+                )
+                tabBarState.syncSelectedTabID(
+                    tabs.indices.contains(index) ? tabs[index].id : nil
+                )
+            }
+            tabBarState.visibleTabIDs.formIntersection(Set(tabs.map(\.id)))
             reloadData()
+            applyCachePolicy()
+            if needsScrollToSelection, isViewLoaded,
+                let selectedTabID = tabBarState.selectedTabID,
+                let index = tabs.firstIndex(where: { $0.id == selectedTabID })
+            {
+                needsScrollToSelection = false
+                collectionView.layoutIfNeeded()
+                collectionView.scrollToItem(
+                    at: IndexPath(row: index, section: 0),
+                    at: .centeredHorizontally,
+                    animated: false
+                )
+                tabBarState.position = Double(index)
+                finishTransition(settledTab: tabs[index])
+            }
         }
     }
 
@@ -46,8 +102,10 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     public init(tabs: [PageTab] = []) {
         let tabBarState = PageTabBarState()
         tabBarState.tabs = tabs
+        tabBarState.syncSelectedTabID(tabs.first?.id)
         self.tabBarState = tabBarState
         self.tabs = tabs
+        self.tabsByID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
         super.init(collectionViewLayout: .paging())
     }
 
@@ -64,7 +122,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         collectionView.bounces = false
         collectionView.contentInsetAdjustmentBehavior = .never
         _ = cellRegistration
-        
+
     }
 
     open override func viewDidLoad() {
@@ -73,11 +131,40 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         tabBarState.onSelect = { [weak self] index in
             self?.selectTab(at: index)
         }
+        tabBarState.onSelectID = { [weak self] id in
+            guard let self else { return }
+            if tabs.contains(where: { $0.id == id }) {
+                selectTab(id: id, animated: true)
+            } else {
+                // Pending selection: applied when the tabs arrive.
+                needsScrollToSelection = true
+            }
+        }
+        if let selectedTabID = tabBarState.selectedTabID,
+            let index = tabs.firstIndex(where: { $0.id == selectedTabID }),
+            index != 0
+        {
+            needsScrollToSelection = true
+        }
     }
 
     open override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         reloadData()
+        if needsScrollToSelection,
+            let selectedTabID = tabBarState.selectedTabID,
+            let index = tabs.firstIndex(where: { $0.id == selectedTabID })
+        {
+            needsScrollToSelection = false
+            collectionView.layoutIfNeeded()
+            collectionView.scrollToItem(
+                at: IndexPath(row: index, section: 0),
+                at: .centeredHorizontally,
+                animated: false
+            )
+            tabBarState.position = Double(index)
+            finishTransition(settledTab: tabs[index])
+        }
     }
 
     open override func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -85,6 +172,7 @@ open class PageTabBarController: WorkaroundCollectionViewController {
     }
 
     private var tabsByID: [PageTab.ID: PageTab] = [:]
+    private var needsScrollToSelection = false
 
     lazy var cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, PageTab.ID>(
         handler: { [unowned self] cell, indexPath, item in
@@ -127,6 +215,59 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         return tabs[indexPath.row]
     }
 
+    /// The settled (selected) tab, tracked by ID across reorders.
+    public var selectedTab: PageTab? {
+        guard let selectedTabID = tabBarState.selectedTabID else { return nil }
+        return tabsByID[selectedTabID]
+    }
+
+    /// The ID of the settled (selected) page. Assigning scrolls to that page.
+    /// See `PageTabBarState.selectedTabID`.
+    public var selectedTabID: PageTab.ID? {
+        get { tabBarState.selectedTabID }
+        set { tabBarState.selectedTabID = newValue }
+    }
+
+    /// Scrolls to the page with the given ID and selects it.
+    ///
+    /// Unknown IDs are ignored. When the view is not loaded yet, the
+    /// selection is recorded and applied when the view appears.
+    @MainActor
+    public func selectTab(id: PageTab.ID, animated: Bool = true) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabBarState.syncSelectedTabID(id)
+        guard isViewLoaded else {
+            tabBarState.position = Double(index)
+            needsScrollToSelection = index != 0
+            return
+        }
+        collectionView.scrollToItem(
+            at: IndexPath(row: index, section: 0),
+            at: .centeredHorizontally,
+            animated: animated
+        )
+        if !animated {
+            tabBarState.position = Double(index)
+            finishTransition(settledTab: tabs[index])
+        }
+    }
+
+    /// The loaded view controller for the page with the given ID, if any.
+    ///
+    /// Pager owns the page view controller cache, so consumers do not need a
+    /// side table to find loaded pages.
+    @MainActor
+    public func viewController(forID id: PageTab.ID) -> UIViewController? {
+        tabsByID[id]?.viewControllerIfLoaded
+    }
+
+    /// Releases the cached view controller for the page with the given ID.
+    /// See `PageTab.unloadViewController()`.
+    @MainActor
+    public func evictViewController(forID id: PageTab.ID) {
+        tabsByID[id]?.unloadViewController()
+    }
+
     func update(_ percentComplete: Double) {
         tabBarState.position = min(
             Double(max(0, tabs.count - 1)),
@@ -161,10 +302,11 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
         dataSource.apply(snapshot)
     }
-    
+
     func setCurrentContentScrollView() {
         guard isViewLoaded else { return }
         guard let indexPath = indexPathForCenterItem else { return }
+        guard tabs.indices.contains(indexPath.row) else { return }
         let contentViewController = tabs[indexPath.row].viewController
         let contentScrollView = contentViewController.contentScrollView(for: .top) ?? contentViewController.rootScrollView
         setContentScrollView(contentScrollView, for: .top)
@@ -175,15 +317,64 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         setCurrentContentScrollView()
         update(percentComplete)
     }
-    
+
     open override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        setCurrentContentScrollView()
-        delegate?.pageTabBarController(self, didFinishTransitionTo: currentTab)
+        finishTransition()
     }
 
     open override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        finishTransition()
+    }
+
+    open override func scrollViewDidEndDragging(
+        _ scrollView: UIScrollView,
+        willDecelerate decelerate: Bool
+    ) {
+        if !decelerate {
+            finishTransition()
+        }
+    }
+
+    /// Settles on the currently centered page: syncs selection by ID,
+    /// notifies the delegate, and applies the cache policy.
+    func finishTransition(settledTab: PageTab? = nil) {
         setCurrentContentScrollView()
-        delegate?.pageTabBarController(self, didFinishTransitionTo: currentTab)
+        let settledTab = settledTab ?? currentTab
+        if let settledTab {
+            tabBarState.syncSelectedTabID(settledTab.id)
+        }
+        delegate?.pageTabBarController(self, didFinishTransitionTo: settledTab)
+        applyCachePolicy()
+    }
+
+    func applyCachePolicy() {
+        guard !tabs.isEmpty else { return }
+        let selectedIndex: Int
+        if let selectedTabID = tabBarState.selectedTabID,
+            let index = tabs.firstIndex(where: { $0.id == selectedTabID })
+        {
+            selectedIndex = index
+        } else {
+            selectedIndex = min(
+                max(0, Int(tabBarState.position.rounded())),
+                tabs.count - 1
+            )
+        }
+        if prefetchDistance > 0 {
+            let lower = max(0, selectedIndex - prefetchDistance)
+            let upper = min(tabs.count - 1, selectedIndex + prefetchDistance)
+            for index in lower...upper {
+                _ = tabs[index].viewController
+            }
+        }
+        if let evictionDistance {
+            for (index, tab) in tabs.enumerated()
+            where abs(index - selectedIndex) > evictionDistance
+                && !tabBarState.visibleTabIDs.contains(tab.id)
+            {
+                tab.unloadViewController()
+            }
+        }
     }
 
     open override func collectionView(
@@ -191,18 +382,29 @@ open class PageTabBarController: WorkaroundCollectionViewController {
         willDisplay cell: UICollectionViewCell,
         forItemAt indexPath: IndexPath
     ) {
-        delegate?.pageTabBarController(self, willTransitionTo: [tabs[indexPath.row]])
+        guard tabs.indices.contains(indexPath.row) else { return }
+        let tab = tabs[indexPath.row]
+        tabBarState.visibleTabIDs.insert(tab.id)
+        delegate?.pageTabBarController(self, willTransitionTo: [tab])
+        delegate?.pageTabBarController(self, didShow: tab)
+    }
+
+    open override func collectionView(
+        _ collectionView: UICollectionView,
+        didEndDisplaying cell: UICollectionViewCell,
+        forItemAt indexPath: IndexPath
+    ) {
+        guard tabs.indices.contains(indexPath.row) else { return }
+        let tab = tabs[indexPath.row]
+        tabBarState.visibleTabIDs.remove(tab.id)
+        delegate?.pageTabBarController(self, didHide: tab)
     }
 }
 
 private extension PageTabBarController {
     func selectTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
-        collectionView.scrollToItem(
-            at: IndexPath(row: index, section: 0),
-            at: .centeredHorizontally,
-            animated: true
-        )
+        selectTab(id: tabs[index].id, animated: true)
     }
 }
 
