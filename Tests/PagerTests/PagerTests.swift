@@ -204,6 +204,32 @@ struct PagerTests {
         }
         #expect(customTabBar.intrinsicContentSize.height == PageTabBarView<EmptyView>.height)
     }
+
+    @Test func settingIdenticalTabInstancesSkipsReloadData() {
+        let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
+        let second = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        let controller = ReloadTrackingPageTabBarController(tabs: [first, second])
+
+        controller.tabs = [first, second]
+        #expect(controller.reloadCount == 0)
+
+        controller.tabs = [second, first]
+        #expect(controller.reloadCount == 1)
+
+        let replacement = PageTab(title: "Second", id: "second") { _ in UIViewController() }
+        controller.tabs = [replacement, first]
+        #expect(controller.reloadCount == 2)
+    }
+}
+
+@MainActor
+private final class ReloadTrackingPageTabBarController: PageTabBarController {
+    var reloadCount = 0
+
+    override func reloadData() {
+        reloadCount += 1
+        super.reloadData()
+    }
 }
 
 @MainActor
