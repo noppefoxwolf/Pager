@@ -392,6 +392,70 @@ struct PagerTests {
         #expect(delegate.finishedTabIDs.last == "page-1")
     }
 
+
+    @Test
+    func delegateTransitionSemantics() async throws {
+        let tabs = (0..<3).map { index in
+            PageTab(title: "Page \(index)", id: "page-\(index)") { _ in
+                UIViewController()
+            }
+        }
+        let pager = PageTabBarController(tabs: tabs)
+        let delegate = RecordingPageTabBarControllerDelegate()
+        pager.delegate = delegate
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = pager
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+
+        // Cell display (willDisplay) and reloading are not transitions.
+        pager.reloadData()
+        for _ in 0..<5 {
+            await Task.yield()
+            window.layoutIfNeeded()
+        }
+        #expect(delegate.pendingTabIDs.isEmpty)
+        #expect(delegate.finishedTabIDs.isEmpty)
+
+        // A drag ending toward another page reports the transition
+        // start once, with that page as the pending tab.
+        let width = pager.collectionView.bounds.width
+        var targetOffset = CGPoint(x: width, y: 0)
+        withUnsafeMutablePointer(to: &targetOffset) { pointer in
+            pager.scrollViewWillEndDragging(
+                pager.collectionView,
+                withVelocity: .zero,
+                targetContentOffset: pointer
+            )
+        }
+        #expect(delegate.pendingTabIDs == ["page-1"])
+
+        // Settling reports the finish once; settling again on the
+        // same page does not repeat it.
+        pager.collectionView.contentOffset.x = width
+        pager.scrollViewDidEndDecelerating(pager.collectionView)
+        pager.scrollViewDidEndDecelerating(pager.collectionView)
+        #expect(delegate.finishedTabIDs == ["page-1"])
+
+        // A drag that returns to the settled page is not a transition.
+        var returnOffset = CGPoint(x: width, y: 0)
+        withUnsafeMutablePointer(to: &returnOffset) { pointer in
+            pager.scrollViewWillEndDragging(
+                pager.collectionView,
+                withVelocity: .zero,
+                targetContentOffset: pointer
+            )
+        }
+        pager.scrollViewDidEndDecelerating(pager.collectionView)
+        #expect(delegate.pendingTabIDs == ["page-1"])
+        #expect(delegate.finishedTabIDs == ["page-1"])
+    }
+
     @Test
     func duplicateTabIDsAreDeduplicatedFirstWins() {
         let first = PageTab(title: "First", id: "dup") { _ in UIViewController() }
@@ -443,12 +507,15 @@ private final class SafeAreaPageViewController: UIViewController {
 
 @MainActor
 private final class RecordingPageTabBarControllerDelegate: PageTabBarControllerDelegate {
+    var pendingTabIDs: [PageTab.ID] = []
     var finishedTabIDs: [PageTab.ID?] = []
 
     func pageTabBarController(
         _ pageTabBarController: PageTabBarController,
         willTransitionTo pendingTabs: [PageTab]
-    ) {}
+    ) {
+        pendingTabIDs.append(contentsOf: pendingTabs.map(\.id))
+    }
 
     func pageTabBarController(
         _ pageTabBarController: PageTabBarController,
