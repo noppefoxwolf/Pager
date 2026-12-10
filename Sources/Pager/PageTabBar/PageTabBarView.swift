@@ -19,12 +19,6 @@ public final class PageTabBarState {
     @ObservationIgnored
     public internal(set) var selectedTabID: PageTab.ID?
 
-    /// IDs of pages whose cells are currently visible, including both pages
-    /// during a swipe transition. Maintained by `PageTabBarController` as
-    /// a plain snapshot; use the delegate's `didShow` / `didHide` callbacks
-    /// to react to visibility changes.
-    @ObservationIgnored
-    public internal(set) var visibleTabIDs: Set<PageTab.ID> = []
 
     public init() {}
 

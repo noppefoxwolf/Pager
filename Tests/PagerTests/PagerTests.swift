@@ -221,68 +221,6 @@ struct PagerTests {
         #expect(controller.reloadCount == 2)
     }
     @Test
-    func titleProviderReloadsExplicitly() async {
-        let model = TitleModel(title: "Home")
-        let tab = PageTab(id: "home", titleProvider: { model.title }) { _ in
-            UIViewController()
-        }
-        #expect(tab.title == "Home")
-
-        // The displayed title is a snapshot; it only changes on reload,
-        // in the style of UITableView.reloadData().
-        model.title = "Renamed"
-        #expect(tab.title == "Home")
-
-        await confirmation { titleChanged in
-            withObservationTracking {
-                _ = tab.title
-            } onChange: {
-                titleChanged()
-            }
-            tab.reloadTitle()
-        }
-        #expect(tab.title == "Renamed")
-
-        // Assigning a title replaces the provider with a fixed value.
-        tab.title = "Fixed"
-        model.title = "Ignored"
-        tab.reloadTitle()
-        #expect(tab.title == "Fixed")
-    }
-
-    @Test
-    func reloadTitlesReloadsEveryTab() {
-        let model = TitleModel(title: "Home")
-        let provided = PageTab(id: "home", titleProvider: { model.title }) { _ in
-            UIViewController()
-        }
-        let fixed = PageTab(title: "List", id: "list") { _ in UIViewController() }
-        let pager = PageTabBarController(tabs: [provided, fixed])
-
-        model.title = "Renamed"
-        pager.reloadTitles()
-        #expect(provided.title == "Renamed")
-        #expect(fixed.title == "List")
-    }
-
-    @Test
-    func unloadViewControllerDropsCache() {
-        var providerCount = 0
-        let tab = PageTab(title: "First", id: "first") { _ in
-            providerCount += 1
-            return UIViewController()
-        }
-        let first = tab.viewController
-        #expect(tab.viewController === first)
-        #expect(providerCount == 1)
-
-        tab.unloadViewController()
-        #expect(tab.viewControllerIfLoaded == nil)
-        #expect(tab.viewController !== first)
-        #expect(providerCount == 2)
-    }
-
-    @Test
     func pendingSelectionAppliesWhenTabArrives() {
         let first = PageTab(title: "First", id: "first") { _ in UIViewController() }
         let pager = PageTabBarController(tabs: [first])
@@ -322,34 +260,6 @@ struct PagerTests {
     }
 
     @Test
-    func cachePolicyPrefetchesAndEvictsByDistance() {
-        var providerCounts: [String: Int] = [:]
-        let tabs = (0..<4).map { index in
-            PageTab(title: "Page \(index)", id: "page-\(index)") { tab in
-                providerCounts[tab.id, default: 0] += 1
-                return UIViewController()
-            }
-        }
-        let pager = PageTabBarController(tabs: tabs)
-        #expect(pager.viewController(forID: "page-1") == nil)
-
-        pager.prefetchDistance = 1
-        #expect(providerCounts["page-0"] == 1)
-        #expect(providerCounts["page-1"] == 1)
-        #expect(providerCounts["page-2"] == nil)
-        #expect(pager.viewController(forID: "page-1") != nil)
-
-        _ = tabs[3].viewController
-        pager.evictionDistance = 1
-        #expect(tabs[1].viewControllerIfLoaded != nil)
-        #expect(tabs[3].viewControllerIfLoaded == nil)
-        #expect(pager.viewController(forID: "page-3") == nil)
-
-        pager.evictViewController(forID: "page-1")
-        #expect(tabs[1].viewControllerIfLoaded == nil)
-    }
-
-    @Test
     func selectTabByIDAndVisibilityEvents() async throws {
         let tabs = (0..<3).map { index in
             PageTab(title: "Page \(index)", id: "page-\(index)") { _ in
@@ -370,7 +280,6 @@ struct PagerTests {
         }
 
         #expect(delegate.shownTabIDs.contains("page-0"))
-        #expect(pager.tabBarState.visibleTabIDs.contains("page-0"))
 
         // Programmatic selection does not report didSelect, matching
         // UICollectionView.selectItem(at:animated:scrollPosition:).
@@ -419,13 +328,6 @@ private final class SafeAreaPageViewController: UIViewController {
 }
 
 @MainActor
-private final class TitleModel {
-    var title: String
-
-    init(title: String) {
-        self.title = title
-    }
-}
 
 @MainActor
 private final class RecordingPageTabBarControllerDelegate: PageTabBarControllerDelegate {

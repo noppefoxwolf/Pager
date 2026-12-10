@@ -8,7 +8,7 @@ UIKit pager view controller with a scroll-synced tab bar and indicator, built on
 - Host any `UIViewController` per tab via `PageTab` providers; works inside navigation or tab stacks.
 - Scroll-synced tab bar whose indicator width follows the current label; optional selection haptics.
 - Shared tab bar state through `PageTabBarController.tabBarState`, including tab titles and transition progress.
-- UIKit-idiomatic imperative API: stable page IDs, `selectTab(id:animated:)`, delegate callbacks for selection and page visibility, title providers pulled on `reloadTitles()`, and a Pager-owned view controller cache with prefetch/eviction policies.
+- ID-based selection (`selectTab(id:animated:)`, read-only `selectedTabID`) with delegate callbacks for user selection and page visibility.
 - Safe rotation/resizing: keeps the current tab and indicator aligned on size changes.
 - Customizable content insets per tab (`tabContentInsets`) for floating headers / safe areas.
 - Targets iOS 18+ and visionOS 2+ (Swift tools 6.4).
@@ -139,79 +139,35 @@ let pageTabBar = PageTabBar(state: tabBarState) { tab, proxy in
 }
 ```
 
-## Driving Pager from consumer state
+## Selecting pages by ID
 
-Pager is a UIKit component: the consumer owns the page state, drives Pager
-imperatively, and receives user actions through the delegate. There is no
-reactive binding to keep in sync.
+Pages are identified by the stable `PageTab.id`. Select a page
+imperatively and receive user-driven changes through the delegate,
+in UIKit style:
 
 ```swift
-final class PagesViewController: PageTabBarController {
-    // Consumer-owned state (the single source of truth) lives here or in a
-    // model object; Pager only displays it.
-    var pages: [Page] = [] {
-        didSet { reloadTabs() }
-    }
-
-    func reloadTabs() {
-        tabs = pages.map { page in
-            PageTab(
-                id: page.id,
-                titleProvider: { page.displayTitle }
-            ) { _ in
-                PageViewController(page: page)
-            }
-        }
-    }
-
-    func restoreSelection(savedPageID: String) {
-        // Selection is tracked by ID across reorders. Selecting an ID that
-        // is not in `tabs` yet is kept as pending and applied when the tab
-        // arrives.
-        selectTab(id: savedPageID, animated: false)
-    }
-
-    func pageTitlesDidChange() {
-        reloadTitles()   // pull titles from providers, like reloadData()
-    }
-}
-
-extension PagesViewController: PageTabBarControllerDelegate {
-    // User-driven selection (swipe / tab tap). Programmatic
-    // selectTab(id:animated:) does not call this, matching
-    // UICollectionView.selectItem(at:animated:scrollPosition:).
-    func pageTabBarController(_ controller: PageTabBarController, didSelect tab: PageTab) {
-        selectedPageID = tab.id   // write back into consumer state
-    }
-
-    // Page visibility, including both pages during a swipe.
-    func pageTabBarController(_ controller: PageTabBarController, didShow tab: PageTab) {
-        setPageVisible(true, id: tab.id)
-    }
-
-    func pageTabBarController(_ controller: PageTabBarController, didHide tab: PageTab) {
-        setPageVisible(false, id: tab.id)
-    }
-}
-
-// Pager owns the loaded view controller cache; no side table needed:
-let loaded = pager.viewController(forID: page.id)
-pager.prefetchDistance = 1          // load neighbor pages on settle
-pager.evictionDistance = 2          // release far-away pages on settle
+pager.selectTab(id: savedPageID, animated: false)  // restore selection
+let currentID = pager.selectedTabID                // read-only snapshot
 ```
 
-`selectedTabID` / `selectedTab` are read-only snapshots of the settled
-selection; `tabBarState.position` gives fractional swipe progress, and
-`tabBarState.visibleTabIDs` is a plain snapshot of the currently visible
-pages.
+Selection is tracked by ID across tab reorders and replacements.
+Selecting an ID that is not in `tabs` yet is kept as pending and
+applied when the tab arrives.
+
+`PageTabBarControllerDelegate` reports user actions:
+`pageTabBarController(_:didSelect:)` for swipe/tab-tap selection
+(programmatic `selectTab(id:animated:)` does not call it, matching
+`UICollectionView.selectItem(at:animated:scrollPosition:)`), and
+`didShow` / `didHide` for page visibility, including both pages
+during a swipe. All three have default implementations.
 
 ## Key types
-- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `tabBarState`, `tabContentInsets`, read-only `selectedTabID` / `selectedTab`, `selectTab(id:animated:)`, `reloadTitles()`, `viewController(forID:)`, cache policies (`prefetchDistance` / `evictionDistance`), and `reloadData()`. Selection and visibility changes are reported through `PageTabBarControllerDelegate`.
-- `PageTab`: tab descriptor containing `title` (or a `titleProvider` pulled on `reloadTitle()`), stable `id`, and a `viewControllerProvider`.
+- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `tabBarState`, `tabContentInsets`, read-only `selectedTabID` / `selectedTab`, `selectTab(id:animated:)`, and `reloadData()`. Selection and visibility changes are reported through `PageTabBarControllerDelegate`.
+- `PageTab`: tab descriptor containing `title`, `id`, and a `viewControllerProvider`.
 - `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.tabBarState`.
 - `PageTabBarProxy`: proxy passed to `tabItem` builders for selecting tabs and reading selection progress.
 - `PageTabLabel`: default styled text label for `PageTabBar` items.
-- `PageTabBarState`: shared state used by `PageTabBarController` and the SwiftUI `PageTabBar` (tabs and scroll position), plus read-only `selectedTabID` / `visibleTabIDs` snapshots maintained by the controller.
+- `PageTabBarState`: shared state used by `PageTabBarController` and `PageTabBar`, plus a read-only `selectedTabID` snapshot maintained by the controller.
 
 ## Examples
 Open `Example/Example.xcodeproj` to try the interactive sample (dynamic tab add/remove, table/collection content). The preview GIF in `.github/sample.gif` was captured from this example.
