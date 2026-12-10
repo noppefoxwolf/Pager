@@ -8,7 +8,7 @@ UIKit pager view controller with a scroll-synced tab bar and indicator, built on
 - Host any `UIViewController` per tab via `PageTab` providers; works inside navigation or tab stacks.
 - Scroll-synced tab bar whose indicator width follows the current label; optional selection haptics.
 - Shared pager state through `PageTabBarController.pagerState`: a neutral `PagerState` model owning the tab list, transition progress, and settled selection, projected by both the pager and the tab bar.
-- ID-based selection (`selectTab(id:animated:)`, read-only `selectedTabID`) with delegate callbacks for user selection and page visibility.
+- State-central selection and visibility: write `pagerState.selectedTabID` to select a page, observe it (and `visibleTabIDs`) for changes.
 - Safe rotation/resizing: keeps the current tab and indicator aligned on size changes.
 - Customizable content insets per tab (`tabContentInsets`) for floating headers / safe areas.
 - Targets iOS 18+ and visionOS 2+ (Swift tools 6.4).
@@ -70,7 +70,7 @@ final class PagesViewController: PageTabBarController {
 }
 ```
 
-`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`); assign through `PageTabBarController.tabs` so the pager can refresh. The pager updates `pagerState.position` while scrolling, and selecting a tab through `PageTabBar` scrolls the pager to the corresponding tab.
+`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`), the single source of truth shared by the pager and the tab bar: write `pagerState.tabs` (or the forwarding `PageTabBarController.tabs`) and the pager projects the change. The pager writes back `pagerState.position` while scrolling, and selecting a tab through `PageTabBar` writes the selection into the model, which scrolls the pager.
 
 Pass SwiftUI content to `trailing` to add fixed items beside the scrolling tabs:
 
@@ -90,7 +90,9 @@ Use `leading` for content at the other edge, either on its own or together with 
 ```swift
 let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("First Tab", systemImage: "backward.end") {
-        pagerState.onSelect?(0)
+        if let first = pagerState.tabs.first {
+            pagerState.selectTab(id: first.id)
+        }
     }
     .labelStyle(.iconOnly)
 } trailing: {
@@ -139,35 +141,35 @@ let pageTabBar = PageTabBar(pagerState: pagerState) { tab, proxy in
 }
 ```
 
-## Selecting pages by ID
+## Selection and visibility through state
 
-Pages are identified by the stable `PageTab.id`. Select a page
-imperatively and receive user-driven changes through the delegate,
-in UIKit style:
+`PagerState` is the single source of truth; the pager and the tab bar
+are projections of it. Select a page by writing the model — plain
+assignment animates, or use `selectTab(id:animated:)` to choose:
 
 ```swift
-pager.selectTab(id: savedPageID, animated: false)  // restore selection
-let currentID = pager.selectedTabID                // read-only snapshot
+pagerState.selectTab(id: savedPageID, animated: false)  // restore selection
+pagerState.selectedTabID = "list"                       // animated
+let currentID = pagerState.selectedTabID
 ```
 
-Selection is tracked by ID across tab reorders and replacements.
-Selecting an ID that is not in `tabs` yet is kept as pending and
-applied when the tab arrives.
-
-`PageTabBarControllerDelegate` reports user actions:
-`pageTabBarController(_:didSelect:)` for swipe/tab-tap selection
-(programmatic `selectTab(id:animated:)` does not call it, matching
-`UICollectionView.selectItem(at:animated:scrollPosition:)`), and
-`didShow` / `didHide` for page visibility, including both pages
-during a swipe. All three have default implementations.
+Selection is tracked by ID across tab reorders. Writing an ID that is
+not in `tabs` yet keeps it as a pending selection, applied when such a
+tab arrives; if the selected tab is removed, selection falls back to
+the page at the current position. When the user swipes, the pager
+writes the settled page's ID back into `selectedTabID`, so observing
+the model (for example from SwiftUI) is how selection changes are
+received. `pagerState.visibleTabIDs` likewise holds the IDs of the
+pages whose cells are currently visible, including both pages during
+a swipe.
 
 ## Key types
-- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `pagerState`, `tabContentInsets`, read-only `selectedTabID` / `selectedTab`, `selectTab(id:animated:)`, and `reloadData()`. Selection and visibility changes are reported through `PageTabBarControllerDelegate`.
+- `PageTabBarController`: horizontally paged collection view controller exposing `tabs` (forwarded to the model), `pagerState`, `tabContentInsets`, and `reloadData()`. It observes the model and projects it; transition callbacks remain on `PageTabBarControllerDelegate`.
 - `PageTab`: tab descriptor containing `title`, `id`, and a `viewControllerProvider`.
 - `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.pagerState`.
 - `PageTabBarProxy`: proxy passed to `tabItem` builders for selecting tabs and reading selection progress.
 - `PageTabLabel`: default styled text label for `PageTabBar` items.
-- `PagerState`: neutral observable model owning the tab list, scroll position, and settled selection (`selectedTabID`, read-only snapshot maintained by the controller), shared by `PageTabBarController` and `PageTabBar`.
+- `PagerState`: neutral observable model owning the tab list, scroll position, selection (`selectedTabID`), and visibility (`visibleTabIDs`), shared by `PageTabBarController` and `PageTabBar`. Write it to drive the pager; observe it to react.
 
 ## Examples
 Open `Example/Example.xcodeproj` to try the interactive sample (dynamic tab add/remove, table/collection content). The preview GIF in `.github/sample.gif` was captured from this example.
