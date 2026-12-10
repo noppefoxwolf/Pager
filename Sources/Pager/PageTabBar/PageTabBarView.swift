@@ -2,22 +2,12 @@ import CollectionViewDistributionalLayoutSwiftUI
 import Observation
 import SwiftUI
 
-@MainActor
-@Observable
-public final class PageTabBarState {
-    public var tabs: [PageTab] = []
-    public var position: Double = 0
-    public var onSelect: ((Int) -> Void)?
-
-    public init() {}
-}
-
 /// Proxy passed to custom tab item builders for selecting tabs and reading selection progress.
 @MainActor
 public struct PageTabBarProxy {
-    private let state: PageTabBarState
+    private let state: PagerState
 
-    init(state: PageTabBarState) {
+    init(state: PagerState) {
         self.state = state
     }
 
@@ -83,7 +73,7 @@ struct DefaultPageTabItem: View {
 struct PageTabBarView<TabItem: View>: View {
     static var height: CGFloat { 34 }
 
-    @Environment(PageTabBarState.self) private var state
+    @Environment(PagerState.self) private var state
     private let spacing: CGFloat = 10
     private let horizontalInset: CGFloat = 20
     private let tabItem: @MainActor (PageTab, PageTabBarProxy) -> TabItem

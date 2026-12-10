@@ -7,7 +7,7 @@ UIKit pager view controller with a scroll-synced tab bar and indicator, built on
 ## Features
 - Host any `UIViewController` per tab via `PageTab` providers; works inside navigation or tab stacks.
 - Scroll-synced tab bar whose indicator width follows the current label; optional selection haptics.
-- Shared tab bar state through `PageTabBarController.tabBarState`, including tab titles and transition progress.
+- Shared pager state through `PageTabBarController.pagerState`: a neutral `PagerState` model owning the tab list and transition progress, projected by both the pager and the tab bar.
 - Safe rotation/resizing: keeps the current tab and indicator aligned on size changes.
 - Customizable content insets per tab (`tabContentInsets`) for floating headers / safe areas.
 - Targets iOS 18+ and visionOS 2+ (Swift tools 6.4).
@@ -36,7 +36,7 @@ final class PagesViewController: PageTabBarController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let pageTabBar = PageTabBar(state: tabBarState)
+        let pageTabBar = PageTabBar(pagerState: pagerState)
 
         tabs = [
             PageTab(title: "Home", id: "home") { tab in
@@ -69,12 +69,12 @@ final class PagesViewController: PageTabBarController {
 }
 ```
 
-`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The pager updates `tabBarState.position` while scrolling, and selecting a tab through `PageTabBar` scrolls the pager to the corresponding tab.
+`tabs` can be updated at runtime (append/remove) and the pager refreshes automatically through diffable data sources. The tab list lives in `pagerState` (a `PagerState`); assign through `PageTabBarController.tabs` so the pager can refresh. The pager updates `pagerState.position` while scrolling, and selecting a tab through `PageTabBar` scrolls the pager to the corresponding tab.
 
 Pass SwiftUI content to `trailing` to add fixed items beside the scrolling tabs:
 
 ```swift
-let pageTabBar = PageTabBar(state: tabBarState) {
+let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("Add", systemImage: "plus") {
         // Add a tab.
     }
@@ -82,14 +82,14 @@ let pageTabBar = PageTabBar(state: tabBarState) {
 }
 ```
 
-The closure supports multiple views, including buttons and menus. The trailing content is placed using `safeAreaInset`. The scroll view extends beneath it, with a content inset that keeps the last tab accessible and a fade mask immediately before the trailing items. `PageTabBar(state:)` continues to show only the tabs.
+The closure supports multiple views, including buttons and menus. The trailing content is placed using `safeAreaInset`. The scroll view extends beneath it, with a content inset that keeps the last tab accessible and a fade mask immediately before the trailing items. `PageTabBar(pagerState:)` continues to show only the tabs.
 
 Use `leading` for content at the other edge, either on its own or together with `trailing`:
 
 ```swift
-let pageTabBar = PageTabBar(state: tabBarState) {
+let pageTabBar = PageTabBar(pagerState: pagerState) {
     Button("First Tab", systemImage: "backward.end") {
-        tabBarState.onSelect?(0)
+        pagerState.onSelect?(0)
     }
     .labelStyle(.iconOnly)
 } trailing: {
@@ -99,7 +99,7 @@ let pageTabBar = PageTabBar(state: tabBarState) {
     .labelStyle(.iconOnly)
 }
 
-let leadingOnly = PageTabBar(state: tabBarState, leading: {
+let leadingOnly = PageTabBar(pagerState: pagerState, leading: {
     Text("Tabs")
 })
 ```
@@ -107,7 +107,7 @@ let leadingOnly = PageTabBar(state: tabBarState, leading: {
 Both edges use safe area insets, with 10 points of horizontal padding applied directly to the supplied content by default. Pass `leadingPadding` and `trailingPadding` to customize each edge independently:
 
 ```swift
-let pageTabBar = PageTabBar(state: tabBarState, leadingPadding: 16, trailingPadding: 8) {
+let pageTabBar = PageTabBar(pagerState: pagerState, leadingPadding: 16, trailingPadding: 8) {
     Text("Tabs")
 } trailing: {
     Button("Add", systemImage: "plus") {
@@ -120,7 +120,7 @@ let pageTabBar = PageTabBar(state: tabBarState, leadingPadding: 16, trailingPadd
 Pass `tabItem` to customize each tab view using `PageTabBarProxy` (for example, to show a long-press `Menu` while keeping tap-to-select):
 
 ```swift
-let pageTabBar = PageTabBar(state: tabBarState) { tab, proxy in
+let pageTabBar = PageTabBar(pagerState: pagerState) { tab, proxy in
     Menu {
         Button("Rename", systemImage: "pencil") {
             // Rename tab.
@@ -139,12 +139,12 @@ let pageTabBar = PageTabBar(state: tabBarState) { tab, proxy in
 ```
 
 ## Key types
-- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `tabBarState`, `tabContentInsets`, and `reloadData()`.
+- `PageTabBarController`: horizontally paged collection view controller exposing `tabs`, `pagerState`, `tabContentInsets`, and `reloadData()`.
 - `PageTab`: tab descriptor containing `title`, `id`, and a `viewControllerProvider`.
-- `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.tabBarState`.
+- `PageTabBar`: UIKit `UIView & UIContentView` wrapping the SwiftUI tab bar; initialize it with `PageTabBarController.pagerState`.
 - `PageTabBarProxy`: proxy passed to `tabItem` builders for selecting tabs and reading selection progress.
 - `PageTabLabel`: default styled text label for `PageTabBar` items.
-- `PageTabBarState`: shared observable state used by `PageTabBarController` and `PageTabBar`.
+- `PagerState`: neutral observable model owning the tab list and scroll position, shared by `PageTabBarController` and `PageTabBar`.
 
 ## Examples
 Open `Example/Example.xcodeproj` to try the interactive sample (dynamic tab add/remove, table/collection content). The preview GIF in `.github/sample.gif` was captured from this example.
