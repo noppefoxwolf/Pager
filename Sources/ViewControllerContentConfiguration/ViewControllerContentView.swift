@@ -41,6 +41,14 @@ final class ViewControllerContentView: UIView, UIContentView {
         oldValue configuration: UIContentConfiguration,
         newValue newConfiguration: UIContentConfiguration
     ) {
+        if let oldConfig = configuration as? ViewControllerContentConfiguration,
+            let newConfig = newConfiguration as? ViewControllerContentConfiguration,
+            oldConfig.viewController === newConfig.viewController,
+            oldConfig.parent === newConfig.parent
+        {
+            addViewController(for: newConfig)
+            return
+        }
         if let configuration = configuration as? ViewControllerContentConfiguration {
             removeViewController(for: configuration)
         }
